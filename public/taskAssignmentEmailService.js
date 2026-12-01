@@ -615,20 +615,23 @@ function formatPendingWhen(iso) {
   return d.toLocaleString('el-GR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-function buildPendingThreadHtml(item, allUsers) {
+function buildPendingNoteHtml(item) {
   const note = String(item && item.note || '').trim();
+  if (!note) return '';
+  return `<div style="margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:0.08em;color:#4f46e5;">ΣΗΜΕΙΩΣΗ</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0;">
+      <tr><td style="padding:14px 16px;background:#ffffff;border:1px dashed #a5b4fc;border-radius:12px;">
+        <div style="font-size:12px;line-height:1.45;color:#6366f1;">Γράφτηκε μαζί με την καταγραφή. Δεν είναι μήνυμα της συνομιλίας.</div>
+        <div style="margin-top:8px;font-size:16px;line-height:1.5;color:#0f172a;white-space:pre-wrap;">${escapeHtml(note)}</div>
+      </td></tr>
+    </table>`;
+}
+
+function buildPendingThreadHtml(item, allUsers) {
   const thread = pendingCore.mailThread(item);
   const blocks = [];
-  if (note) {
-    blocks.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 12px;">
-      <tr><td style="padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
-        <div style="font-size:11px;font-weight:700;letter-spacing:0.05em;color:#64748b;">ΣΗΜΕΙΩΣΗ</div>
-        <div style="margin-top:6px;font-size:14px;line-height:1.55;color:#0f172a;white-space:pre-wrap;">${escapeHtml(note)}</div>
-      </td></tr>
-    </table>`);
-  }
-  if (!thread.length && !note) {
-    return '<p style="margin:0;color:#64748b;font-size:14px;line-height:1.5;">Δεν έχει γραφτεί ακόμα μήνυμα. Μπορείς να ξεκινήσεις απαντώντας εδώ ή μέσα στην εφαρμογή.</p>';
+  if (!thread.length) {
+    return '<p style="margin:0;color:#64748b;font-size:14px;line-height:1.5;">Δεν έχει γραφτεί μήνυμα.</p>';
   }
   const start = Math.max(0, thread.length - 40);
   if (start > 0) {
@@ -672,8 +675,8 @@ function buildPendingEmailHtml({ appName, item, allUsers, actor, kind }) {
   const isActivity = kind === 'activity';
   const headline = isActivity ? 'Νέο μήνυμα στην εκκρεμότητα' : 'Σε έβαλαν σε μια εκκρεμότητα';
   const lead = isActivity
-    ? 'Η συνομιλία συνεχίστηκε. Παρακάτω είναι όσα έχουν γραφτεί, με το τελευταίο μήνυμα ξεχωριστά.'
-    : 'Καταγράφηκε μια εκκρεμότητα και σε αφορά. Παρακάτω βλέπεις τι πρέπει να θυμάστε και ό,τι έχει γραφτεί ως τώρα.';
+    ? 'Γράφτηκε νέο μήνυμα σε αυτή την εκκρεμότητα.'
+    : 'Καταγράφηκε μια εκκρεμότητα και σε αφορά.';
   const due = item && item.dueDate
     ? escapeHtml(String(item.dueDate).split('-').reverse().join('/'))
     : '';
@@ -700,18 +703,22 @@ function buildPendingEmailHtml({ appName, item, allUsers, actor, kind }) {
               <div style="margin-top:8px;font-size:13px;line-height:1.45;color:#4338ca;">Από ${who}${due ? ` · Προθεσμία ${due}` : ''}</div>
             </td></tr>
           </table>
-          <div style="margin:0 0 10px;font-size:12px;font-weight:700;letter-spacing:0.05em;color:#64748b;">ΣΥΝΟΜΙΛΙΑ</div>
-          ${buildPendingThreadHtml(item, allUsers)}
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 8px;">
-            <tr><td style="padding:14px 16px;background:#eef2ff;border-radius:14px;">
-              <div style="font-size:13px;font-weight:700;color:#312e81;">Από το email</div>
-              <div style="margin-top:4px;font-size:14px;line-height:1.55;color:#1e1b4b;">Απάντησε σε αυτό το email αν θέλεις. Η απάντηση και τα συνημμένα μπαίνουν σε αυτή τη συνομιλία, και οι υπόλοιποι ενημερώνονται ξανά.</div>
+          ${buildPendingNoteHtml(item)}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;">
+            <tr><td style="padding:14px 16px 4px;">
+              <div style="font-size:12px;font-weight:800;letter-spacing:0.08em;color:#312e81;">ΣΥΝΟΜΙΛΙΑ</div>
+              <div style="margin-top:3px;font-size:12px;line-height:1.45;color:#64748b;">Μόνο τα μηνύματα. Το τελευταίο ξεχωρίζει.</div>
+            </td></tr>
+            <tr><td style="padding:10px 14px 14px;">
+              ${buildPendingThreadHtml(item, allUsers)}
             </td></tr>
           </table>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;">
-            <tr><td style="padding:14px 16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:14px;">
-              <div style="font-size:13px;font-weight:700;color:#312e81;">Από την εφαρμογή</div>
-              <div style="margin-top:4px;font-size:14px;line-height:1.55;color:#334155;">Μπορείς να κάνεις το ίδιο και μέσα στο ${name}, στην οθόνη Εκκρεμότητες. Ό,τι γραφτεί εκεί φαίνεται και εδώ.</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 4px;">
+            <tr><td style="padding:12px 2px 0;border-top:1px solid #e2e8f0;">
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:#94a3b8;">ΠΩΣ ΣΥΝΕΧΙΖΕΙΣ</div>
+              <div style="margin-top:8px;font-size:13px;line-height:1.5;color:#475569;"><span style="font-weight:700;color:#312e81;">Από το email.</span> Απάντησε σε αυτό το μήνυμα. Η απάντηση και τα συνημμένα μπαίνουν στη συνομιλία και οι υπόλοιποι ενημερώνονται.</div>
+              <div style="margin-top:6px;font-size:13px;line-height:1.5;color:#475569;"><span style="font-weight:700;color:#312e81;">Από την εφαρμογή.</span> Το ίδιο γίνεται στην οθόνη Εκκρεμότητες του ${name}. Ό,τι γραφτεί εκεί φαίνεται και εδώ.</div>
+              <div style="margin-top:8px;font-size:12px;line-height:1.45;color:#94a3b8;">Στο θέμα υπάρχει ένας κωδικός μέσα σε αγκύλες. Μην τον σβήνεις: από αυτόν η απάντηση βρίσκει τη σωστή εκκρεμότητα.</div>
             </td></tr>
           </table>
         </td></tr>
