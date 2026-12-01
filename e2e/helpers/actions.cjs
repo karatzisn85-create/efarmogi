@@ -24,7 +24,7 @@ function readPersisted(testDir, projectId, subprojectId) {
   }
   const skip = new Set([
     'entaxeis', 'ΠΡΟΣΚΛΗΣΕΙΣ', 'ΕΓΚΡΙΣΕΙΣ ΔΙΑΘΕΣΗΣ ΠΙΣΤΩΣΗΣ',
-    'ANATHESEIS_ERGASION', 'ΑΠΟΛΟΓΙΣΜΟΣ', 'locks', 'config', '_e2e_uploads',
+    'ANATHESEIS_ERGASION', 'ΕΚΚΡΕΜΟΤΗΤΕΣ', 'ΑΠΟΛΟΓΙΣΜΟΣ', 'locks', 'config', '_e2e_uploads',
     'ΩΡΙΜΑΝΣΗ_ΕΡΓΩΝ', 'ΜΕΛΕΤΕΣ', 'backups', 'ΣΗΜΕΙΩΣΕΙΣ',
   ]);
   const newest = { mtime: 0, data: null };
@@ -82,7 +82,7 @@ function plantLegacyKhmdhsAdams(testDir, projectId, subprojectId, { noticeAdam, 
 function subprojectExists(testDir, subprojectId) {
   const skip = new Set([
     'entaxeis', 'ΠΡΟΣΚΛΗΣΕΙΣ', 'ΕΓΚΡΙΣΕΙΣ ΔΙΑΘΕΣΗΣ ΠΙΣΤΩΣΗΣ',
-    'ANATHESEIS_ERGASION', 'ΑΠΟΛΟΓΙΣΜΟΣ', 'locks', 'config', '_e2e_uploads',
+    'ANATHESEIS_ERGASION', 'ΕΚΚΡΕΜΟΤΗΤΕΣ', 'ΑΠΟΛΟΓΙΣΜΟΣ', 'locks', 'config', '_e2e_uploads',
     'ΩΡΙΜΑΝΣΗ_ΕΡΓΩΝ', 'ΜΕΛΕΤΕΣ', 'backups', 'ΣΗΜΕΙΩΣΕΙΣ',
   ]);
   for (const projectDir of fs.readdirSync(testDir)) {

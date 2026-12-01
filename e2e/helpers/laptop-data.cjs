@@ -18,7 +18,7 @@ const REAL = {
 
 const SKIP = new Set([
   'entaxeis', 'ΠΡΟΣΚΛΗΣΕΙΣ', 'ΕΓΚΡΙΣΕΙΣ ΔΙΑΘΕΣΗΣ ΠΙΣΤΩΣΗΣ',
-  'ANATHESEIS_ERGASION', 'ΑΠΟΛΟΓΙΣΜΟΣ', 'locks', 'config',
+  'ANATHESEIS_ERGASION', 'ΕΚΚΡΕΜΟΤΗΤΕΣ', 'ΑΠΟΛΟΓΙΣΜΟΣ', 'locks', 'config',
   'ΩΡΙΜΑΝΣΗ_ΕΡΓΩΝ', 'ΜΕΛΕΤΕΣ', 'backups', 'ΕΠΙΧΕΙΡΗΣΙΑΚΟ_ΠΡΟΓΡΑΜΜΑ',
   '_e2e_uploads',
 ]);

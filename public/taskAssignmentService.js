@@ -3,6 +3,7 @@
  */
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const { safeWriteJSON } = require('./safeWrite');
 const { withServiceLock } = require('./fileLock');
@@ -280,6 +281,15 @@ function createTaskAssignmentService(deps) {
       changed = true;
     }
 
+    if (!t.mailToken) {
+      t.mailToken = crypto.randomBytes(5).toString('hex');
+      changed = true;
+    }
+    if (!Array.isArray(t.outboundMessageIds)) {
+      t.outboundMessageIds = [];
+      changed = true;
+    }
+
     return { task: t, changed };
   }
 
@@ -522,7 +532,9 @@ function createTaskAssignmentService(deps) {
       departedAssignees: [],
       leftArchiveBy: [],
       emailNotifications: wantEmail,
-      lastEmailSentAt: null
+      lastEmailSentAt: null,
+      mailToken: crypto.randomBytes(5).toString('hex'),
+      outboundMessageIds: []
     };
   }
 
@@ -1775,6 +1787,96 @@ function createTaskAssignmentService(deps) {
     return { success: true, task: updated };
   }
 
+  function findForInbound({ token, referencedIds }) {
+    const want = String(token || '').trim().toLowerCase();
+    const refs = new Set((referencedIds || []).map((id) => String(id || '').trim()).filter(Boolean));
+    const idx = readIndex();
+    let byRef = null;
+    for (const meta of idx.tasks || []) {
+      const task = readTask(meta.id);
+      if (!task) continue;
+      if (want && String(task.mailToken || '').toLowerCase() === want) return task;
+      if (!byRef && refs.size && (task.outboundMessageIds || []).some((id) => refs.has(String(id).trim()))) {
+        byRef = task;
+      }
+    }
+    return byRef;
+  }
+
+  function allowedReplyEmails(task) {
+    const users = loadUsers();
+    const names = [task && task.createdBy].concat((task && task.assignees) || []);
+    const emails = [];
+    names.forEach((username) => {
+      const user = findUser(users, username);
+      const email = user && user.email ? String(user.email).trim() : '';
+      if (email.includes('@')) emails.push(email);
+    });
+    return emails;
+  }
+
+  function recordOutboundMessageIds({ taskId, messageIds, timestamp }) {
+    const ids = (messageIds || []).map((id) => String(id || '').trim()).filter(Boolean);
+    const task = readTask(taskId);
+    if (!task) return;
+    const prev = Array.isArray(task.outboundMessageIds) ? task.outboundMessageIds : [];
+    try {
+      writeTask({
+        ...task,
+        outboundMessageIds: prev.concat(ids).slice(-40),
+        lastEmailSentAt: timestamp || task.lastEmailSentAt || null
+      });
+    } catch { /* ignore */ }
+  }
+
+  function appendEmailReply({ token, referencedIds, authorUsername, text, newFiles, emailMessageId }) {
+    const task = findForInbound({ token, referencedIds });
+    if (!task) return { success: false, error: 'Δεν βρέθηκε χώρος' };
+    if (emailMessageId && (task.comments || []).some((c) => c.emailMessageId && c.emailMessageId === emailMessageId)) {
+      return { success: true, duplicate: true, task };
+    }
+    const users = loadUsers();
+    const author = findUser(users, authorUsername);
+    if (!author) return { success: false, error: 'Άγνωστος αποστολέας' };
+    const involved = isAssigner(task, author.username) || isAssignee(task, author.username);
+    if (!involved) return { success: false, error: 'Ο αποστολέας δεν συμμετέχει' };
+    const body = String(text || '').trim();
+    const copied = copyFilesToTask(task.id, newFiles || [], author.username, {});
+    const saved = copied && copied.saved ? copied.saved : (Array.isArray(copied) ? copied : []);
+    const finalText = body || (saved.length ? 'Έστειλε αρχείο με email.' : '');
+    if (!finalText) return { success: false, error: 'Κενή απάντηση' };
+    const now = new Date().toISOString();
+    const comment = {
+      id: uuidv4(),
+      author: author.username,
+      text: finalText,
+      createdAt: now,
+      via: 'email',
+      emailMessageId: emailMessageId || null
+    };
+    const updated = {
+      ...task,
+      comments: [...(task.comments || []), comment],
+      files: [...(task.files || []), ...saved],
+      updatedAt: now
+    };
+    try {
+      writeTask(updated);
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    const authorLabel = author.fullName ? `${author.fullName} (${author.username})` : author.username;
+    const excerpt = finalText.length > 200 ? `${finalText.slice(0, 197)}…` : finalText;
+    safeNotifyTaskEvent(
+      updated,
+      'comment_added',
+      `${authorLabel} απάντησε με email: «${excerpt}»`,
+      [updated.createdBy, ...(updated.assignees || [])],
+      { excludeUsernames: [author.username] }
+    );
+    return { success: true, task: updated, authorName: author.fullName || author.username };
+  }
+
   function updateLastEmailSentAt({ taskId, timestamp }) {
     const task = readTask(taskId);
     if (!task) return;
@@ -1813,6 +1915,10 @@ function createTaskAssignmentService(deps) {
     getTaskDataPath,
     toggleEmailNotifications,
     updateLastEmailSentAt,
+    findForInbound,
+    allowedReplyEmails,
+    recordOutboundMessageIds,
+    appendEmailReply,
     getLastOwnWriteTs: () => lastOwnWriteTs
   };
 }

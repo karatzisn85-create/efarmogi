@@ -39,6 +39,8 @@ const {
   normalizeTaskAssignment,
   sanitizeTaskAssignmentForClient
 } = require('./taskAssignmentService');
+const { createPendingItemsService } = require('./pendingItemsService');
+const { createInboundReplyPoller } = require('./inboundReplyPoller');
 const {
   loadEmailConfig,
   saveEmailConfig,
@@ -47,6 +49,7 @@ const {
   sendWorkspaceInviteEmail,
   sendWorkspaceActivityEmail,
   sendTestEmail,
+  sendPendingNoticeEmail,
   emailResultForClient,
   buildLogoAttachment,
   buildAppOpenPromptHtml,
@@ -458,9 +461,13 @@ ipcMain.handle('set-dashboard-session-active', (_event, activeOrPayload) => {
   }
   if (loggedInUsername) {
     startHeartbeat(loggedInUsername);
+    try { ensureInboundReplyPoller().start(); } catch (err) {
+      console.warn('[inbound] start failed:', err?.message || err);
+    }
   } else {
     stopHeartbeat();
     if (prevUser) removeHeartbeat(prevUser);
+    try { if (inboundReplyPoller) inboundReplyPoller.stop(); } catch { /* ignore */ }
   }
   return { ok: true };
 });
@@ -660,6 +667,57 @@ function getTaskAssignmentService() {
     taskAssignmentService.ensureTaskStorage();
   }
   return taskAssignmentService;
+}
+
+let pendingItemsService = null;
+let inboundReplyPoller = null;
+
+function getPendingItemsService() {
+  if (!pendingItemsService && dataDir) {
+    pendingItemsService = createPendingItemsService({ dataDir, loadUsers });
+    pendingItemsService.ensureStorage();
+  }
+  return pendingItemsService;
+}
+
+function ensureInboundReplyPoller() {
+  if (inboundReplyPoller) return inboundReplyPoller;
+  inboundReplyPoller = createInboundReplyPoller({
+    getDataDir: () => dataDir,
+    loadUsers,
+    getPendingService: () => getPendingItemsService(),
+    getTaskService: () => getTaskAssignmentService(),
+    onPendingReply: ({ itemId, authorUsername, title, authorName }) => {
+      try {
+        const raw = itemId && getPendingItemsService() ? getPendingItemsService().readItem(itemId) : null;
+        if (raw) {
+          deliverPendingEmail(raw, {
+            kind: 'activity',
+            actorUsername: authorUsername,
+            excludeUsernames: [authorUsername]
+          }).catch(() => {});
+        }
+      } catch { /* η απάντηση έχει ήδη γραφτεί στη συνομιλία */ }
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      let message = '';
+      try {
+        const pendingCore = require('../app/core/pendingItems');
+        const user = findUserByUsername(loggedInUsername);
+        const item = itemId && getPendingItemsService() ? getPendingItemsService().readItem(itemId) : null;
+        const samePerson = user && String(user.username || '').toLowerCase() === String(authorUsername || '').toLowerCase();
+        if (user && item && !samePerson && pendingCore.canSeePending(item, user)) {
+          message = `${authorName} απάντησε με email στην εκκρεμότητα «${title}».`;
+        }
+      } catch { /* η λίστα ανανεώνεται και χωρίς μήνυμα */ }
+      mainWindow.webContents.send('pending-items-changed', message ? { message } : {});
+    },
+    onTaskReply: ({ taskId }) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('task-data-changed', { taskId });
+      }
+    }
+  });
+  return inboundReplyPoller;
 }
 
 ipcMain.handle('authenticate', async (_event, { username, password }) => {
@@ -1273,6 +1331,7 @@ const requiredSubDirs = [
   'backups',
   'ektelestea_erga',
   'ANATHESEIS_ERGASION',
+  'ΕΚΚΡΕΜΟΤΗΤΕΣ',
   'ΑΠΟΛΟΓΙΣΜΟΣ'
 ];
 
@@ -3321,10 +3380,20 @@ async function dispatchWorkspaceInvite(taskId, actingUsername, addedUsernames, f
 }
 
 function applyWorkspaceEmailStamp(taskId, emailResult) {
-  if (!emailResult || !emailResult.updatedLastEmailSentAt || !taskId) return;
+  if (!emailResult || !taskId) return;
   try {
     const svc = getTaskAssignmentService();
-    if (svc) svc.updateLastEmailSentAt({ taskId, timestamp: emailResult.updatedLastEmailSentAt });
+    if (!svc) return;
+    if (emailResult.updatedLastEmailSentAt) {
+      svc.updateLastEmailSentAt({ taskId, timestamp: emailResult.updatedLastEmailSentAt });
+    }
+    if (emailResult.messageIds && emailResult.messageIds.length && svc.recordOutboundMessageIds) {
+      svc.recordOutboundMessageIds({
+        taskId,
+        messageIds: emailResult.messageIds,
+        timestamp: emailResult.updatedLastEmailSentAt
+      });
+    }
   } catch (_e) { /* ignore */ }
 }
 
@@ -3702,13 +3771,229 @@ ipcMain.handle('get-email-config', async (_event, { actingUsername } = {}) => {
   }
 });
 
+async function deliverPendingEmail(item, options) {
+  if (!item || !item.emailNotifications) return null;
+  try {
+    const emailConfig = loadEmailConfig(dataDir);
+    const emailResult = await sendPendingNoticeEmail(item, loadUsers(), emailConfig, options || {});
+    const svc = getPendingItemsService();
+    if (svc && emailResult && (emailResult.updatedLastEmailSentAt || (emailResult.messageIds || []).length)) {
+      svc.recordOutboundMessageIds({
+        itemId: item.id,
+        messageIds: emailResult.messageIds || [],
+        timestamp: emailResult.updatedLastEmailSentAt || null
+      });
+    }
+    logWorkspaceEmailOutcome(options && options.kind === 'activity' ? 'pending-activity' : 'pending-created', emailResult);
+    return emailResultForClient(emailResult);
+  } catch (e) {
+    console.error('[email] pending notice error:', e.message);
+    return { success: false, error: e.message };
+  }
+}
+
+ipcMain.handle('load-pending-items', async (_event, { actingUsername }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error, items: [] };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων', items: [] };
+    return svc.listItems(auth.username);
+  } catch (error) {
+    return { success: false, error: error.message, items: [] };
+  }
+});
+
+ipcMain.handle('pending-items-summary', async (_event, { actingUsername } = {}) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error, openCount: 0 };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, openCount: 0 };
+    return svc.summary(auth.username);
+  } catch (error) {
+    return { success: false, error: error.message, openCount: 0 };
+  }
+});
+
+ipcMain.handle('list-pending-colleagues', async (_event, { actingUsername }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error, users: [] };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων', users: [] };
+    return svc.colleagueChoices(auth.username);
+  } catch (error) {
+    return { success: false, error: error.message, users: [] };
+  }
+});
+
+ipcMain.handle('create-pending-item', async (_event, { actingUsername, payload }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const result = svc.createItem({ actingUsername: auth.username, payload: payload || {} });
+    if (result.success && result.item) {
+      const raw = svc.readItem(result.item.id);
+      result.email = await deliverPendingEmail(raw, { kind: 'created' });
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('pending-items-changed', {});
+      }
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('update-pending-item', async (_event, { actingUsername, itemId, payload }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const result = svc.updateItem({ actingUsername: auth.username, itemId, payload: payload || {} });
+    if (result.success && result.addedParticipants && result.addedParticipants.length) {
+      const raw = svc.readItem(result.item.id);
+      result.email = await deliverPendingEmail(raw, {
+        kind: 'created',
+        onlyUsernames: result.addedParticipants
+      });
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('set-pending-item-status', async (_event, { actingUsername, itemId, status }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const before = svc.readItem(itemId);
+    const result = svc.setStatus({ actingUsername: auth.username, itemId, status });
+    if (result.success) {
+      try {
+        logAuditAction({
+          type: status === 'done' ? 'complete' : 'reopen',
+          entityType: 'pending-item',
+          entityId: itemId,
+          entityTitle: (result.item && result.item.title) || (before && before.title) || '',
+          oldValue: before ? { status: before.status } : null,
+          newValue: { status: result.item.status }
+        });
+      } catch { /* ignore */ }
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('delete-pending-item', async (_event, { actingUsername, itemId }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const result = svc.deleteItem({ actingUsername: auth.username, itemId });
+    if (result.success) {
+      try {
+        logAuditAction({
+          type: 'delete',
+          entityType: 'pending-item',
+          entityId: result.id,
+          entityTitle: result.title || ''
+        });
+      } catch { /* ignore */ }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('pending-items-changed', {});
+      }
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('add-pending-item-comment', async (_event, { actingUsername, itemId, text }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const result = svc.addComment({ actingUsername: auth.username, itemId, text });
+    if (result.success && result.item) {
+      const raw = svc.readItem(result.item.id);
+      result.email = await deliverPendingEmail(raw, {
+        kind: 'activity',
+        actorUsername: auth.username,
+        messageText: text,
+        excludeUsernames: [auth.username]
+      });
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('pending-items-changed', {});
+      }
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('add-pending-item-files', async (_event, { actingUsername, itemId, newFiles }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const result = svc.addFiles({ actingUsername: auth.username, itemId, newFiles: newFiles || [] });
+    if (result.success) {
+      const raw = svc.readItem(itemId);
+      result.email = await deliverPendingEmail(raw, {
+        kind: 'activity',
+        actorUsername: auth.username,
+        excludeUsernames: [auth.username]
+      });
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('open-pending-item-file', async (_event, { actingUsername, itemId, fileId }) => {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    const svc = getPendingItemsService();
+    if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const resolved = svc.resolveFile(auth.username, itemId, fileId);
+    if (!resolved.success) return resolved;
+    const openError = await shell.openPath(resolved.filePath);
+    if (openError) return { success: false, error: openError };
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
 /** Μόνο boolean — για UI χώρου εργασίας· χωρίς credentials. */
 ipcMain.handle('is-email-configured', async (_event, { actingUsername } = {}) => {
   const auth = resolveTaskActingUser(actingUsername);
   if (!auth.ok) return { success: false, configured: false, error: auth.error };
   try {
-    if (!dataDir) return { success: true, configured: false };
-    return { success: true, configured: isConfigured(loadEmailConfig(dataDir)) };
+    if (!dataDir) return { success: true, configured: false, decryptFailed: false };
+    const emailConfig = loadEmailConfig(dataDir);
+    return {
+      success: true,
+      configured: isConfigured(emailConfig),
+      decryptFailed: !!(emailConfig.gmail && emailConfig.gmail._decryptFailed)
+    };
   } catch (error) {
     return { success: false, configured: false, error: error.message };
   }

@@ -1,6 +1,6 @@
 {
   "name": "efarmogi-app",
-  "version": "1.4.151",
+  "version": "1.4.152",
   "description": "Desktop εφαρμογή διαχείρισης έργων",
   "author": "Δήμος Αρχανών-Αστερούσιων",
   "main": "public/electron.js",
@@ -26,7 +26,9 @@
     "exceljs": "^4.4.0",
     "fs-extra": "^11.2.0",
     "html2canvas": "^1.4.1",
+    "imapflow": "^2.12.2",
     "leaflet": "^1.9.4",
+    "mailparser": "^3.15.1",
     "node-fetch": "^2.7.0",
     "node-schedule": "^2.1.1",
     "nodemailer": "^8.0.7",

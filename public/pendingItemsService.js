@@ -1,0 +1,694 @@
+/**
+ * Εκκρεμότητες — μία υπόθεση ανά τίτλο, όχι ανά πρόσωπο.
+ */
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { v4: uuidv4 } = require('uuid');
+const { safeWriteJSON } = require('./safeWrite');
+const { withServiceLock } = require('./fileLock');
+const { loadEmailConfig, isConfigured } = require('./taskAssignmentEmailService');
+const pendingCore = require('../app/core/pendingItems');
+
+const ROOT_NAME = 'ΕΚΚΡΕΜΟΤΗΤΕΣ';
+const FILES_SUBDIR = 'ARXEIA';
+const MAX_COMMENTS = 2000;
+const MAX_NOTE = 4000;
+const MAX_TITLE = 180;
+
+function makeMailToken() {
+  return crypto.randomBytes(5).toString('hex');
+}
+
+function findUser(users, username) {
+  const u = String(username || '').trim().toLowerCase();
+  if (!u) return null;
+  return (users || []).find((x) => String(x.username || '').toLowerCase() === u) || null;
+}
+
+function displayName(users, username) {
+  const user = findUser(users, username);
+  return (user && user.fullName) || username || '';
+}
+
+function isActiveApproved(user) {
+  return !!(user && user.active !== false && user.approved !== false);
+}
+
+function createPendingItemsService(deps) {
+  const { dataDir, loadUsers } = deps;
+
+  function getRoot() {
+    return path.join(dataDir, ROOT_NAME);
+  }
+
+  function getWriteLockPath() {
+    ensureStorage();
+    return path.join(getRoot(), '.write.lock');
+  }
+
+  function getIndexPath() {
+    return path.join(getRoot(), 'index.json');
+  }
+
+  function getItemDir(id) {
+    return path.join(getRoot(), id);
+  }
+
+  function getItemDataPath(id) {
+    return path.join(getItemDir(id), 'data.json');
+  }
+
+  function getFilesDir(id) {
+    return path.join(getItemDir(id), FILES_SUBDIR);
+  }
+
+  function ensureStorage() {
+    const root = getRoot();
+    if (!fs.existsSync(root)) fs.mkdirSync(root, { recursive: true });
+    if (!fs.existsSync(getIndexPath())) {
+      safeWriteJSON(getIndexPath(), { items: [] });
+    }
+  }
+
+  function tryParseIndex(filePath) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (!parsed || !Array.isArray(parsed.items)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  function readItemsFromDisk() {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(getRoot(), { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    const items = [];
+    entries.forEach((entry) => {
+      if (!entry.isDirectory()) return;
+      try {
+        const item = JSON.parse(fs.readFileSync(path.join(getRoot(), entry.name, 'data.json'), 'utf8'));
+        if (item && item.id) items.push(item);
+      } catch { /* φάκελος χωρίς έγκυρη καταχώριση */ }
+    });
+    return items;
+  }
+
+  function sameIndexEntry(prev, entry) {
+    if (!prev) return false;
+    return prev.title === entry.title
+      && prev.status === entry.status
+      && prev.createdBy === entry.createdBy
+      && prev.updatedAt === entry.updatedAt
+      && prev.dueDate === entry.dueDate
+      && prev.mailToken === entry.mailToken
+      && JSON.stringify(prev.participants || []) === JSON.stringify(entry.participants || []);
+  }
+
+  function readIndex() {
+    ensureStorage();
+    const mainPath = getIndexPath();
+    let idx = tryParseIndex(mainPath);
+    if (!idx) {
+      for (let i = 1; i <= 3; i += 1) {
+        idx = tryParseIndex(`${mainPath}.bak${i}`);
+        if (idx) break;
+      }
+    }
+    const diskItems = readItemsFromDisk();
+    const byId = new Map(((idx && idx.items) || []).map((entry) => [entry.id, entry]));
+    const seen = new Set();
+    let changed = !idx;
+    const items = diskItems.map((item) => {
+      seen.add(item.id);
+      const entry = indexEntry(item);
+      if (!sameIndexEntry(byId.get(item.id), entry)) changed = true;
+      return entry;
+    });
+    if (((idx && idx.items) || []).some((entry) => !seen.has(entry.id))) changed = true;
+    const next = { items };
+    if (changed) {
+      try { safeWriteJSON(mainPath, next); } catch { /* η λίστα μένει από τα αρχεία */ }
+    }
+    return next;
+  }
+
+  function isInside(filePath, dirPath) {
+    const resolved = path.resolve(filePath);
+    const root = path.resolve(dirPath);
+    return resolved === root || resolved.startsWith(root + path.sep);
+  }
+
+  function readItem(id) {
+    const fp = getItemDataPath(id);
+    if (!fs.existsSync(fp)) return null;
+    try {
+      const item = JSON.parse(fs.readFileSync(fp, 'utf8'));
+      if (!item || !item.id) return null;
+      let changed = false;
+      if (!item.mailToken) {
+        item.mailToken = makeMailToken();
+        changed = true;
+      }
+      if (!Array.isArray(item.outboundMessageIds)) {
+        item.outboundMessageIds = [];
+        changed = true;
+      }
+      if (!Array.isArray(item.participants)) {
+        item.participants = [];
+        changed = true;
+      }
+      if (!Array.isArray(item.comments)) {
+        item.comments = [];
+        changed = true;
+      }
+      if (!Array.isArray(item.files)) {
+        item.files = [];
+        changed = true;
+      }
+      if (changed) writeItem(item);
+      return item;
+    } catch {
+      return null;
+    }
+  }
+
+  function indexEntry(item) {
+    return {
+      id: item.id,
+      title: item.title,
+      status: item.status,
+      createdBy: item.createdBy,
+      participants: item.participants || [],
+      dueDate: item.dueDate || null,
+      updatedAt: item.updatedAt,
+      mailToken: item.mailToken || ''
+    };
+  }
+
+  function writeItem(item) {
+    if (Array.isArray(item.comments) && item.comments.length > MAX_COMMENTS) {
+      item.comments = item.comments.slice(-MAX_COMMENTS);
+    }
+    const dir = getItemDir(item.id);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const filesDir = getFilesDir(item.id);
+    if (!fs.existsSync(filesDir)) fs.mkdirSync(filesDir, { recursive: true });
+    safeWriteJSON(getItemDataPath(item.id), item);
+    const idx = readIndex();
+    const entry = indexEntry(item);
+    const at = idx.items.findIndex((x) => x.id === item.id);
+    if (at >= 0) idx.items[at] = entry;
+    else idx.items.push(entry);
+    safeWriteJSON(getIndexPath(), idx);
+  }
+
+  function actorUser(username) {
+    return findUser(loadUsers(), username);
+  }
+
+  function sanitizeFile(file) {
+    if (!file) return null;
+    return {
+      id: file.id,
+      name: file.name,
+      uploadedBy: file.uploadedBy,
+      uploadedAt: file.uploadedAt,
+      commentId: file.commentId || null,
+      size: file.size || 0
+    };
+  }
+
+  function sanitizeItem(item, users) {
+    if (!item) return null;
+    return {
+      id: item.id,
+      title: item.title,
+      note: item.note || '',
+      createdBy: item.createdBy,
+      creatorName: displayName(users, item.createdBy),
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+      participants: item.participants || [],
+      participantNames: (item.participants || []).map((u) => displayName(users, u)),
+      dueDate: item.dueDate || null,
+      status: item.status === 'done' ? 'done' : 'open',
+      completedAt: item.completedAt || null,
+      completedBy: item.completedBy || null,
+      comments: (item.comments || []).map((c) => ({
+        id: c.id,
+        author: c.author,
+        authorName: displayName(users, c.author),
+        text: c.text || '',
+        createdAt: c.createdAt,
+        via: c.via === 'email' ? 'email' : 'app',
+        files: (c.files || []).map(sanitizeFile).filter(Boolean)
+      })),
+      files: (item.files || []).map(sanitizeFile).filter(Boolean),
+      emailNotifications: !!item.emailNotifications
+    };
+  }
+
+  function normalizeDueDate(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return { error: 'Η προθεσμία δεν είναι έγκυρη ημερομηνία' };
+    const d = new Date(`${raw}T12:00:00`);
+    if (Number.isNaN(d.getTime())) return { error: 'Η προθεσμία δεν είναι έγκυρη ημερομηνία' };
+    return raw;
+  }
+
+  function normalizeParticipants(usernames, actor, retainUsernames) {
+    const users = loadUsers();
+    const retain = new Set((retainUsernames || []).map((name) => String(name || '').toLowerCase()));
+    const seen = {};
+    const out = [];
+    (usernames || []).forEach((raw) => {
+      const name = String(raw || '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (seen[key]) return;
+      if (actor && key === String(actor).toLowerCase()) return;
+      const user = findUser(users, name);
+      if (!user) return;
+      if (!isActiveApproved(user) && !retain.has(key)) return;
+      seen[key] = true;
+      out.push(user.username);
+    });
+    return out;
+  }
+
+  function listItems(actingUsername) {
+    const user = actorUser(actingUsername);
+    if (!user || !isActiveApproved(user)) return { success: false, error: 'Δεν έχετε πρόσβαση', items: [] };
+    const users = loadUsers();
+    const idx = readIndex();
+    const items = [];
+    idx.items.forEach((meta) => {
+      const item = readItem(meta.id);
+      if (!item) return;
+      if (!pendingCore.canSeePending(item, user)) return;
+      items.push(sanitizeItem(item, users));
+    });
+    return {
+      success: true,
+      items: pendingCore.sortPendingItems(items),
+      canCreate: pendingCore.canCreatePending(user),
+      isManager: pendingCore.isManagerRole(user.role)
+    };
+  }
+
+  function summary(actingUsername) {
+    const listed = listItems(actingUsername);
+    if (!listed.success) return listed;
+    const openCount = (listed.items || []).filter((item) => item.status !== 'done').length;
+    return {
+      success: true,
+      openCount,
+      canCreate: listed.canCreate,
+      isManager: listed.isManager
+    };
+  }
+
+  function colleagueChoices(actingUsername) {
+    const user = actorUser(actingUsername);
+    if (!user || !isActiveApproved(user)) return { success: false, error: 'Δεν έχετε πρόσβαση', users: [] };
+    const users = loadUsers()
+      .filter((u) => isActiveApproved(u) && !pendingCore.sameUser(u.username, actingUsername))
+      .map((u) => ({
+        username: u.username,
+        fullName: u.fullName || u.username,
+        role: u.role,
+        hasEmail: !!(u.email && String(u.email).includes('@'))
+      }))
+      .sort((a, b) => String(a.fullName).localeCompare(String(b.fullName), 'el'));
+    return { success: true, users };
+  }
+
+  function systemEmailOn() {
+    try {
+      return isConfigured(loadEmailConfig(dataDir));
+    } catch {
+      return false;
+    }
+  }
+
+  function createItem({ actingUsername, payload }) {
+    const user = actorUser(actingUsername);
+    if (!pendingCore.canCreatePending(user)) {
+      return { success: false, error: 'Δεν έχετε δικαίωμα καταγραφής εκκρεμότητας' };
+    }
+    const title = String(payload && payload.title || '').trim();
+    if (!title) return { success: false, error: 'Γράψτε τι πρέπει να θυμάστε' };
+    if (title.length > MAX_TITLE) return { success: false, error: 'Ο τίτλος είναι πολύ μεγάλος' };
+    const note = String(payload && payload.note || '').trim();
+    if (note.length > MAX_NOTE) return { success: false, error: 'Η σημείωση είναι πολύ μεγάλη' };
+    const due = normalizeDueDate(payload && payload.dueDate);
+    if (due && due.error) return { success: false, error: due.error };
+    const participants = normalizeParticipants(payload && payload.participants, actingUsername);
+    const now = new Date().toISOString();
+    const wantEmail = !!(payload && payload.emailNotifications) && participants.length > 0 && systemEmailOn();
+    const item = {
+      id: uuidv4(),
+      title,
+      note,
+      createdBy: user.username,
+      createdAt: now,
+      updatedAt: now,
+      participants,
+      dueDate: due || null,
+      status: 'open',
+      completedAt: null,
+      completedBy: null,
+      comments: [],
+      files: [],
+      emailNotifications: wantEmail,
+      mailToken: makeMailToken(),
+      outboundMessageIds: [],
+      lastEmailSentAt: null
+    };
+    try {
+      withServiceLock(getWriteLockPath(), () => writeItem(item));
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    return { success: true, item: sanitizeItem(item, loadUsers()), addedParticipants: participants };
+  }
+
+  function requireVisible(actingUsername, id) {
+    const user = actorUser(actingUsername);
+    const item = readItem(id);
+    if (!item) return { error: 'Η εκκρεμότητα δεν βρέθηκε' };
+    if (!pendingCore.canSeePending(item, user)) return { error: 'Δεν έχετε πρόσβαση' };
+    return { user, item };
+  }
+
+  function updateItem({ actingUsername, itemId, payload }) {
+    const gate = requireVisible(actingUsername, itemId);
+    if (gate.error) return { success: false, error: gate.error };
+    if (!pendingCore.canManagePending(gate.item, gate.user)) {
+      return { success: false, error: 'Μόνο όποιος την κατέγραψε ή ένας διαχειριστής μπορεί να την αλλάξει' };
+    }
+    const title = String(payload && payload.title != null ? payload.title : gate.item.title).trim();
+    if (!title) return { success: false, error: 'Γράψτε τι πρέπει να θυμάστε' };
+    if (title.length > MAX_TITLE) return { success: false, error: 'Ο τίτλος είναι πολύ μεγάλος' };
+    const note = String(payload && payload.note != null ? payload.note : gate.item.note || '').trim();
+    if (note.length > MAX_NOTE) return { success: false, error: 'Η σημείωση είναι πολύ μεγάλη' };
+    const dueInput = payload && Object.prototype.hasOwnProperty.call(payload, 'dueDate')
+      ? payload.dueDate
+      : gate.item.dueDate;
+    const due = normalizeDueDate(dueInput);
+    if (due && due.error) return { success: false, error: due.error };
+    const previous = new Set((gate.item.participants || []).map((p) => String(p).toLowerCase()));
+    const participants = payload && payload.participants != null
+      ? normalizeParticipants(payload.participants, gate.item.createdBy, gate.item.participants)
+      : (gate.item.participants || []);
+    const added = participants.filter((p) => !previous.has(String(p).toLowerCase()));
+    const emailFlag = payload && payload.emailNotifications != null
+      ? !!payload.emailNotifications && participants.length > 0 && systemEmailOn()
+      : !!gate.item.emailNotifications;
+    const updated = {
+      ...gate.item,
+      title,
+      note,
+      dueDate: due || null,
+      participants,
+      emailNotifications: emailFlag,
+      updatedAt: new Date().toISOString()
+    };
+    try {
+      withServiceLock(getWriteLockPath(), () => writeItem(updated));
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    return { success: true, item: sanitizeItem(updated, loadUsers()), addedParticipants: added };
+  }
+
+  function setStatus({ actingUsername, itemId, status }) {
+    const gate = requireVisible(actingUsername, itemId);
+    if (gate.error) return { success: false, error: gate.error };
+    if (!pendingCore.canManagePending(gate.item, gate.user)) {
+      return { success: false, error: 'Μόνο όποιος την κατέγραψε ή ένας διαχειριστής μπορεί να την κλείσει' };
+    }
+    const next = status === 'done' ? 'done' : 'open';
+    const now = new Date().toISOString();
+    const updated = {
+      ...gate.item,
+      status: next,
+      completedAt: next === 'done' ? now : null,
+      completedBy: next === 'done' ? gate.user.username : null,
+      updatedAt: now
+    };
+    try {
+      withServiceLock(getWriteLockPath(), () => writeItem(updated));
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    return { success: true, item: sanitizeItem(updated, loadUsers()) };
+  }
+
+  function deleteItem({ actingUsername, itemId }) {
+    const gate = requireVisible(actingUsername, itemId);
+    if (gate.error) return { success: false, error: gate.error };
+    if (!pendingCore.canManagePending(gate.item, gate.user)) {
+      return { success: false, error: 'Μόνο όποιος την κατέγραψε ή ένας διαχειριστής μπορεί να τη διαγράψει' };
+    }
+    const dir = getItemDir(gate.item.id);
+    if (!isInside(dir, getRoot())) return { success: false, error: 'Μη επιτρεπτό path' };
+    try {
+      withServiceLock(getWriteLockPath(), () => {
+        fs.rmSync(dir, { recursive: true, force: true });
+        const idx = readIndex();
+        idx.items = idx.items.filter((x) => x.id !== gate.item.id);
+        safeWriteJSON(getIndexPath(), idx);
+      });
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία διαγραφής' };
+    }
+    return { success: true, title: gate.item.title, id: gate.item.id };
+  }
+
+  function addComment({ actingUsername, itemId, text }) {
+    const gate = requireVisible(actingUsername, itemId);
+    if (gate.error) return { success: false, error: gate.error };
+    if (!pendingCore.canCommentPending(gate.item, gate.user)) {
+      return { success: false, error: 'Η εκκρεμότητα έχει κλείσει' };
+    }
+    const body = String(text || '').trim();
+    if (!body) return { success: false, error: 'Κενό μήνυμα' };
+    const comment = {
+      id: uuidv4(),
+      author: gate.user.username,
+      text: body,
+      createdAt: new Date().toISOString(),
+      via: 'app',
+      files: []
+    };
+    const updated = {
+      ...gate.item,
+      comments: [...(gate.item.comments || []), comment],
+      updatedAt: comment.createdAt
+    };
+    try {
+      withServiceLock(getWriteLockPath(), () => writeItem(updated));
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    return { success: true, item: sanitizeItem(updated, loadUsers()) };
+  }
+
+  function copyIncomingFiles(itemId, fileObjects, uploadedBy, commentId) {
+    const filesDir = getFilesDir(itemId);
+    if (!fs.existsSync(filesDir)) fs.mkdirSync(filesDir, { recursive: true });
+    const saved = [];
+    const failed = [];
+    (fileObjects || []).forEach((file) => {
+      const sourcePath = typeof file === 'string' ? file : file.filePath || file.path;
+      const baseName = typeof file === 'string'
+        ? path.basename(sourcePath || '')
+        : file.fileName || file.name || path.basename(sourcePath || '');
+      const safeName = String(baseName || 'file').replace(/[<>:"/\\|?*]/g, '_');
+      if (!sourcePath || !fs.existsSync(sourcePath)) {
+        failed.push(safeName);
+        return;
+      }
+      let destName = safeName;
+      let destPath = path.join(filesDir, destName);
+      let n = 1;
+      while (fs.existsSync(destPath)) {
+        const ext = path.extname(safeName);
+        const stem = path.basename(safeName, ext);
+        destName = `${stem} (${n})${ext}`;
+        destPath = path.join(filesDir, destName);
+        n += 1;
+      }
+      if (!isInside(destPath, filesDir)) {
+        failed.push(safeName);
+        return;
+      }
+      fs.copyFileSync(sourcePath, destPath);
+      const stat = fs.statSync(destPath);
+      saved.push({
+        id: uuidv4(),
+        name: destName,
+        path: destPath,
+        uploadedBy,
+        uploadedAt: new Date().toISOString(),
+        commentId: commentId || null,
+        size: stat.size
+      });
+    });
+    return { saved, failed };
+  }
+
+  function addFiles({ actingUsername, itemId, newFiles }) {
+    const gate = requireVisible(actingUsername, itemId);
+    if (gate.error) return { success: false, error: gate.error };
+    if (!pendingCore.canCommentPending(gate.item, gate.user)) {
+      return { success: false, error: 'Η εκκρεμότητα έχει κλείσει' };
+    }
+    const copied = copyIncomingFiles(itemId, newFiles, gate.user.username, null);
+    if (!copied.saved.length) {
+      return { success: false, error: 'Δεν αποθηκεύτηκε αρχείο' };
+    }
+    const updated = {
+      ...gate.item,
+      files: [...(gate.item.files || []), ...copied.saved],
+      updatedAt: new Date().toISOString()
+    };
+    try {
+      withServiceLock(getWriteLockPath(), () => writeItem(updated));
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    return { success: true, item: sanitizeItem(updated, loadUsers()), failed: copied.failed };
+  }
+
+  function resolveFile(actingUsername, itemId, fileId) {
+    const gate = requireVisible(actingUsername, itemId);
+    if (gate.error) return { success: false, error: gate.error };
+    const file = (gate.item.files || []).find((f) => f.id === fileId)
+      || (gate.item.comments || []).flatMap((c) => c.files || []).find((f) => f.id === fileId);
+    if (!file || !file.path) return { success: false, error: 'Το αρχείο δεν βρέθηκε' };
+    const resolved = path.resolve(file.path);
+    if (!isInside(resolved, getFilesDir(itemId)) || !fs.existsSync(resolved)) {
+      return { success: false, error: 'Το αρχείο δεν βρέθηκε' };
+    }
+    return { success: true, filePath: resolved, name: file.name };
+  }
+
+  function findForInbound({ token, referencedIds }) {
+    const want = String(token || '').trim().toLowerCase();
+    const refs = new Set((referencedIds || []).map((id) => String(id || '').trim()).filter(Boolean));
+    const idx = readIndex();
+    let byRef = null;
+    for (const meta of idx.items || []) {
+      const item = readItem(meta.id);
+      if (!item) continue;
+      if (want && String(item.mailToken || '').toLowerCase() === want) return item;
+      if (!byRef && refs.size) {
+        const ids = item.outboundMessageIds || [];
+        if (ids.some((id) => refs.has(String(id).trim()))) byRef = item;
+      }
+    }
+    return byRef;
+  }
+
+  function recordOutboundMessageIds({ itemId, messageIds, timestamp }) {
+    const ids = (messageIds || []).map((id) => String(id || '').trim()).filter(Boolean);
+    const item = readItem(itemId);
+    if (!item) return;
+    const prev = Array.isArray(item.outboundMessageIds) ? item.outboundMessageIds : [];
+    const next = prev.concat(ids).slice(-40);
+    try {
+      writeItem({
+        ...item,
+        outboundMessageIds: next,
+        lastEmailSentAt: timestamp || item.lastEmailSentAt || null
+      });
+    } catch { /* ignore */ }
+  }
+
+  function appendEmailReply({ token, referencedIds, authorUsername, text, newFiles, emailMessageId }) {
+    const item = findForInbound({ token, referencedIds });
+    if (!item) return { success: false, error: 'Δεν βρέθηκε εκκρεμότητα' };
+    if (emailMessageId && (item.comments || []).some((c) => c.emailMessageId && c.emailMessageId === emailMessageId)) {
+      return { success: true, duplicate: true, item };
+    }
+    const users = loadUsers();
+    const author = findUser(users, authorUsername);
+    if (!author) return { success: false, error: 'Άγνωστος αποστολέας' };
+    const involved = pendingCore.sameUser(item.createdBy, author.username)
+      || (item.participants || []).some((p) => pendingCore.sameUser(p, author.username));
+    if (!involved) return { success: false, error: 'Ο αποστολέας δεν συμμετέχει' };
+    const commentId = uuidv4();
+    const copied = copyIncomingFiles(item.id, newFiles, author.username, commentId);
+    const body = String(text || '').trim() || (copied.saved.length ? 'Έστειλε αρχείο με email.' : '');
+    if (!body && !copied.saved.length) return { success: false, error: 'Κενή απάντηση' };
+    const now = new Date().toISOString();
+    const comment = {
+      id: commentId,
+      author: author.username,
+      text: body,
+      createdAt: now,
+      via: 'email',
+      emailMessageId: emailMessageId || null,
+      files: copied.saved
+    };
+    const updated = {
+      ...item,
+      comments: [...(item.comments || []), comment],
+      files: [...(item.files || []), ...copied.saved],
+      updatedAt: now
+    };
+    try {
+      withServiceLock(getWriteLockPath(), () => writeItem(updated));
+    } catch (err) {
+      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    return { success: true, item: updated, authorName: author.fullName || author.username };
+  }
+
+  function allowedReplyEmails(item) {
+    const users = loadUsers();
+    const names = [item && item.createdBy].concat((item && item.participants) || []);
+    const emails = [];
+    names.forEach((username) => {
+      const user = findUser(users, username);
+      const email = user && user.email ? String(user.email).trim() : '';
+      if (email.includes('@')) emails.push(email);
+    });
+    return emails;
+  }
+
+  return {
+    ensureStorage,
+    listItems,
+    summary,
+    colleagueChoices,
+    createItem,
+    updateItem,
+    setStatus,
+    deleteItem,
+    addComment,
+    addFiles,
+    resolveFile,
+    findForInbound,
+    recordOutboundMessageIds,
+    appendEmailReply,
+    allowedReplyEmails,
+    readItem,
+    ROOT_NAME
+  };
+}
+
+module.exports = {
+  createPendingItemsService,
+  makeMailToken,
+  ROOT_NAME
+};

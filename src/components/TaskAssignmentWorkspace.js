@@ -1542,7 +1542,8 @@ function buildUnifiedTimeline(task) {
       type: 'comment',
       at: c.createdAt,
       author: c.author,
-      text: c.text
+      text: c.text,
+      via: c.via || ''
     });
   });
 
@@ -2902,7 +2903,9 @@ function TaskAssignmentWorkspace({
                                   mine={mine}
                                   roleTag={roleTag}
                                 />
-                                <BubbleText>{item.text}</BubbleText>
+                                <BubbleText>
+                                  {item.via === 'email' ? `Απάντηση από email. ${item.text}` : item.text}
+                                </BubbleText>
                               </Bubble>
                             </BubbleStack>
                             </MessageBundle>

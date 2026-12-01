@@ -181,6 +181,7 @@ const KhmdhsBatchLiveDock = lazy(() =>
 const MunicipalUnitsManager = lazy(() => import('./MunicipalUnitsManager'));
 const SubprojectExcelImportModal = lazy(() => import('./SubprojectExcelImportModal'));
 const TaskAssignmentManager = lazy(() => import('./TaskAssignmentManager'));
+const PendingItemsManager = lazy(() => import('./PendingItemsManager'));
 const EpProgramManager = lazy(() => import('./EpProgramManager'));
 const ApologismosManager = lazy(() => import('./ApologismosManager'));
 const OrimanthiManager = lazy(() => import('./OrimanthiManager'));
@@ -3450,6 +3451,8 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
   const [taskAssignmentInitialScreen, setTaskAssignmentInitialScreen] = useState('workspace');
   const [taskAssignmentsFocusTaskId, setTaskAssignmentsFocusTaskId] = useState(null);
   const [taskAccess, setTaskAccess] = useState({ showModule: false, unreadCount: 0, canAssign: false });
+  const [isPendingItemsOpen, setIsPendingItemsOpen] = useState(false);
+  const [pendingOpenCount, setPendingOpenCount] = useState(0);
   const [engineerCatalogForCards, setEngineerCatalogForCards] = useState([]);
   const [backupReminderDue, setBackupReminderDue] = useState(false);
   const [backupDaysSince, setBackupDaysSince] = useState(null);
@@ -3919,6 +3922,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
     || pdfViewer.isOpen
     || isFiltersOpen
     || isTaskAssignmentsOpen
+    || isPendingItemsOpen
     || isEntaxisOpen
     || isProsklisisOpen
     || isProcurementCalendarOpen
@@ -7299,6 +7303,24 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
   }, [currentUser?.username, currentUser?.taskAssignment?.canAssign, isSuperAdmin, onSyncCurrentUser]);
   refreshTaskAccessRef.current = refreshTaskAccess;
 
+  const refreshPendingCount = useCallback(async () => {
+    const username = currentUser?.username;
+    if (!username || !ipcRenderer?.invoke) return;
+    try {
+      const res = await ipcRenderer.invoke('pending-items-summary', { actingUsername: username });
+      if (res?.success) setPendingOpenCount(res.openCount || 0);
+    } catch { /* η λίστα μένει ως έχει */ }
+  }, [currentUser?.username]);
+
+  useEffect(() => {
+    refreshPendingCount();
+    const unsub = ipcRenderer?.on?.('pending-items-changed', (payload) => {
+      refreshPendingCount();
+      if (payload?.message) showToast(payload.message, 'info');
+    });
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, [refreshPendingCount, showToast]);
+
   const openTaskAssignmentsFromToast = useCallback((taskId) => {
     setTaskAssignmentInitialScreen('workspace');
     setTaskAssignmentsFocusTaskId(taskId || null);
@@ -7854,6 +7876,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
     if (isNotesOpen || isFormOpen || selectedDetailProject || guideModalOpen || guideSpotSteps) return undefined;
     if (
       isTaskAssignmentsOpen
+      || isPendingItemsOpen
       || isEntaxisOpen
       || isProsklisisOpen
       || isProcurementCalendarOpen
@@ -7890,6 +7913,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
     guideModalOpen,
     guideSpotSteps,
     isTaskAssignmentsOpen,
+    isPendingItemsOpen,
     isEntaxisOpen,
     isProsklisisOpen,
     isProcurementCalendarOpen,
@@ -8674,6 +8698,13 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
               <AdminButton onClick={openWorkArchive}>
                 <AdminButtonIcon>📦</AdminButtonIcon>
                 Αποθήκη Εργασιών
+              </AdminButton>
+              <AdminButton data-testid="nav-pending-items" onClick={() => setIsPendingItemsOpen(true)}>
+                <AdminButtonIcon>📝</AdminButtonIcon>
+                Εκκρεμότητες
+                {pendingOpenCount > 0 && (
+                  <SidebarCountBadge>{pendingOpenCount > 99 ? '99+' : pendingOpenCount}</SidebarCountBadge>
+                )}
               </AdminButton>
             </CategoryBody>
           </CategorySection>
@@ -9817,6 +9848,17 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
             focusTaskId={taskAssignmentsFocusTaskId}
             onFocusTaskConsumed={handleFocusTaskConsumed}
             initialScreen={taskAssignmentInitialScreen}
+          />
+        </Suspense>
+      ) : null}
+
+      {isPendingItemsOpen ? (
+        <Suspense fallback={<LazyChunkFallback>Φόρτωση εκκρεμοτήτων…</LazyChunkFallback>}>
+          <PendingItemsManager
+            isOpen={isPendingItemsOpen}
+            onClose={() => setIsPendingItemsOpen(false)}
+            currentUser={currentUser}
+            onChanged={refreshPendingCount}
           />
         </Suspense>
       ) : null}
