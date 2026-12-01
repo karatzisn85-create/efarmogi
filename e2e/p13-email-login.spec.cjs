@@ -25,7 +25,7 @@ test('P13-02 κενό Gmail ή χωρίς App Password δεν αποθηκεύε
   await expect(window.getByTestId('email-error')).toContainText('App Password');
 });
 
-test('P13-03 μετά την αποθήκευση φαίνεται ότι ορίστηκε κωδικός, όχι ο κωδικός', async ({ app }) => {
+test('P13-03 μετά την αποθήκευση ο κωδικός μένει ορατός για αντιγραφή', async ({ app }) => {
   const { window } = app;
   await openSystemItem(window, 'btn-email-settings');
   await window.getByTestId('email-gmail').fill('ergohubapp@gmail.com');
@@ -33,7 +33,9 @@ test('P13-03 μετά την αποθήκευση φαίνεται ότι ορί
   await window.getByTestId('btn-email-save').click();
   await expect(window.getByTestId('email-password-set')).toBeVisible();
   await expect(window.getByTestId('email-password-set')).toContainText('Ρυθμισμένο');
-  await expect(window.getByTestId('email-password')).toHaveValue('');
+  await expect(window.getByTestId('email-password')).toHaveValue('abcdefghijkl');
+  await window.getByTestId('email-password-copy').click();
+  await expect(window.getByTestId('email-error')).toContainText('αντιγράφηκε');
 });
 
 test('P13-04 δοκιμαστική αποστολή χωρίς ρύθμιση → μήνυμα', async ({ app }) => {

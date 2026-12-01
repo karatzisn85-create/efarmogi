@@ -179,6 +179,17 @@ const StatusDot = styled.span`
   margin-right: 6px;
 `;
 
+const PasswordRow = styled.div`
+  display: flex;
+  gap: 8px;
+  align-items: center;
+`;
+
+const CopyBtn = styled(TestBtn)`
+  padding: 9px 14px;
+  flex-shrink: 0;
+`;
+
 const InfoBox = styled.div`
   background: #f8fafc;
   border: 1px solid #e2e8f0;
@@ -210,12 +221,18 @@ function EmailSettingsModal({ onClose, currentUser }) {
   const loadConfig = useCallback(async () => {
     const result = await ipcRenderer.invoke('get-email-config', {
       actingUsername: currentUser?.username,
+      includePassword: true,
     });
     if (result.success) {
       setGmailUser(result.config.gmail.user || '');
       setFromName(result.config.gmail.fromName || 'ergoHub');
       setAppPasswordSet(!!result.config.gmail.appPasswordSet);
       setDecryptFailed(!!result.config.gmail.decryptFailed);
+      if (result.config.gmail.appPassword) {
+        setAppPassword(result.config.gmail.appPassword);
+      } else if (!result.config.gmail.decryptFailed) {
+        setAppPassword('');
+      }
       if (result.config.gmail.user) {
         setTestTo(result.config.gmail.user);
       }
@@ -247,7 +264,6 @@ function EmailSettingsModal({ onClose, currentUser }) {
       if (appPassword) payload.appPassword = normalizeAppPassword(appPassword);
       const result = await ipcRenderer.invoke('save-email-config', payload);
       if (result.success) {
-        setAppPassword('');
         setMessage({ text: 'Οι ρυθμίσεις αποθηκεύτηκαν', error: false });
         await loadConfig();
       } else {
@@ -323,16 +339,38 @@ function EmailSettingsModal({ onClose, currentUser }) {
                 </span>
               )}
             </Label>
-            <Input
-              type="password"
-              data-testid="email-password"
-              value={appPassword}
-              onChange={e => setAppPassword(e.target.value)}
-              placeholder={appPasswordSet ? '(κενό = χωρίς αλλαγή)' : 'Εισάγετε Google App Password'}
-            />
+            <PasswordRow>
+              <Input
+                type="text"
+                data-testid="email-password"
+                value={appPassword}
+                onChange={e => setAppPassword(e.target.value)}
+                placeholder={appPasswordSet && !appPassword ? '(κενό = χωρίς αλλαγή)' : 'Εισάγετε Google App Password'}
+                spellCheck={false}
+                autoComplete="off"
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <CopyBtn
+                type="button"
+                data-testid="email-password-copy"
+                disabled={!normalizeAppPassword(appPassword)}
+                onClick={async () => {
+                  const value = normalizeAppPassword(appPassword);
+                  if (!value) return;
+                  try {
+                    await navigator.clipboard.writeText(value);
+                    setMessage({ text: 'Ο κωδικός αντιγράφηκε', error: false });
+                  } catch (_e) {
+                    setMessage({ text: 'Επίλεξε τον κωδικό στο πεδίο και αντέγραψέ τον', error: true });
+                  }
+                }}
+              >
+                Αντιγραφή
+              </CopyBtn>
+            </PasswordRow>
             <HelpText>
-              Google Account → Ασφάλεια → 2-Step Verification → App Passwords.
-              Δημιουργήστε password για "Mail" και επικολλήστε το εδώ.
+              Ο κωδικός φαίνεται εδώ για να τον αντιγράψεις από τον υπολογιστή που τον ανοίγει
+              και να τον επικολλήσεις στον άλλον. Μην δημιουργήσεις νέο στην Google.
             </HelpText>
             {decryptFailed && (
               <HelpText style={{ color: '#b45309', marginTop: 6 }}>

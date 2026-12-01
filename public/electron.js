@@ -3743,7 +3743,7 @@ ipcMain.handle('delete-task-assignment-attachment', async (_event, { actingUsern
 
 /* ── Email Config & Workspace Email Toggle ── */
 
-ipcMain.handle('get-email-config', async (_event, { actingUsername } = {}) => {
+ipcMain.handle('get-email-config', async (_event, { actingUsername, includePassword } = {}) => {
   try {
     if (!isSuperAdminUser(actingUsername || loggedInUsername)) {
       return { success: false, error: 'Δεν έχετε δικαίωμα πρόσβασης στις ρυθμίσεις email' };
@@ -3757,15 +3757,15 @@ ipcMain.handle('get-email-config', async (_event, { actingUsername } = {}) => {
         appPasswordSet: !!(config.gmail?.appPassword || config.gmail?._appPasswordCipher)
       }
     });
-    return {
-      success: true,
-      config: {
-        gmail: {
-          ...sanitized.gmail,
-          decryptFailed: !!config.gmail?._decryptFailed
-        }
-      }
+    const gmail = {
+      ...sanitized.gmail,
+      decryptFailed: !!config.gmail?._decryptFailed
     };
+    // Μόνο αυτή η οθόνη του υπερδιαχειριστή ζητά τον κωδικό, για αντιγραφή στον άλλον υπολογιστή.
+    if (includePassword && config.gmail?.appPassword && !config.gmail?._decryptFailed) {
+      gmail.appPassword = config.gmail.appPassword;
+    }
+    return { success: true, config: { gmail } };
   } catch (error) {
     return { success: false, error: error.message };
   }
