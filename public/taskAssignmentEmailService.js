@@ -568,7 +568,7 @@ function buildLogoAttachment() {
   };
 }
 
-async function sendToAll(recipients, subject, html, emailConfig) {
+async function sendToAll(recipients, subject, html, emailConfig, extraAttachments) {
   try {
     if (isE2EProcess()) {
       const list = (Array.isArray(recipients) ? recipients : []).map((to) => String(to || '').trim()).filter(Boolean);
@@ -579,7 +579,9 @@ async function sendToAll(recipients, subject, html, emailConfig) {
     const fromName = getAppDisplayName(emailConfig);
     const fromAddress = `"${fromName}" <${normalizeGmailUser(emailConfig.gmail.user)}>`;
     const logoAttachment = buildLogoAttachment();
-    const attachments = logoAttachment ? [logoAttachment] : [];
+    const attachments = []
+      .concat(logoAttachment ? [logoAttachment] : [])
+      .concat(Array.isArray(extraAttachments) ? extraAttachments : []);
 
     const errors = [];
     const messageIds = [];
@@ -627,9 +629,76 @@ function buildPendingNoteHtml(item) {
     </table>`;
 }
 
-function buildPendingThreadHtml(item, allUsers) {
+function filesForLatestPendingMessage(item) {
+  const thread = pendingCore.mailThread(item);
+  if (!thread.length) return [];
+  const latest = thread[thread.length - 1];
+  const names = (latest.files || []).map((name) => String(name || '')).filter(Boolean);
+  if (!names.length) return [];
+  const at = String(latest.at || '');
+  const found = [];
+  const used = new Set();
+  const take = (file) => {
+    if (!file || !file.path || !file.name) return;
+    if (!names.includes(String(file.name))) return;
+    const key = String(file.path);
+    if (used.has(key)) return;
+    used.add(key);
+    found.push(file);
+  };
+  if (latest.via === 'file') {
+    (item.files || []).forEach((file) => {
+      if (!file || file.commentId) return;
+      if (String(file.uploadedAt || '') !== at) return;
+      take(file);
+    });
+  } else {
+    (item.comments || []).forEach((comment) => {
+      if (!comment || String(comment.createdAt || '') !== at) return;
+      (comment.files || []).forEach(take);
+    });
+  }
+  return found.slice(0, 8);
+}
+
+function collectPendingMailFiles(item, fileIds) {
+  const attached = [];
+  const skipped = [];
+  const wanted = Array.isArray(fileIds) && fileIds.length
+    ? new Set(fileIds.map((id) => String(id)))
+    : null;
+  const chosen = wanted
+    ? (item && item.files || []).filter((file) => file && wanted.has(String(file.id))).slice(0, 8)
+    : filesForLatestPendingMessage(item);
+  chosen.forEach((file) => {
+    let size = Number(file.size);
+    try {
+      if (!fs.existsSync(file.path) || !fs.statSync(file.path).isFile()) {
+        skipped.push(file.name);
+        return;
+      }
+      size = fs.statSync(file.path).size;
+    } catch {
+      skipped.push(file.name);
+      return;
+    }
+    if (!mailReply.attachmentAllowed(file.name, size)) {
+      skipped.push(file.name);
+      return;
+    }
+    attached.push({
+      filename: file.name,
+      path: file.path
+    });
+  });
+  return { attached, skipped };
+}
+
+function buildPendingThreadHtml(item, allUsers, fileMail) {
   const thread = pendingCore.mailThread(item);
   const blocks = [];
+  const attachedNames = new Set((fileMail && fileMail.attached || []).map((file) => file.filename));
+  const skippedNames = new Set(fileMail && fileMail.skipped || []);
   if (!thread.length) {
     return '<p style="margin:0;color:#64748b;font-size:14px;line-height:1.5;">Δεν έχει γραφτεί μήνυμα.</p>';
   }
@@ -646,7 +715,11 @@ function buildPendingThreadHtml(item, allUsers) {
     const shown = text.length > 4000 ? `${text.slice(0, 3997)}…` : text;
     const files = (row.files || []).filter(Boolean);
     const fileLine = files.length
-      ? `<div style="margin-top:8px;font-size:13px;line-height:1.4;color:#4338ca;">Αρχείο: ${files.map((name) => escapeHtml(name)).join(', ')}</div>`
+      ? `<div style="margin-top:8px;font-size:13px;line-height:1.45;color:#4338ca;">${files.map((name) => {
+          if (attachedNames.has(name)) return `Συνημμένο σε αυτό το email: ${escapeHtml(name)}`;
+          if (skippedNames.has(name)) return `Δεν στάλθηκε το αρχείο (πολύ μεγάλο ή μη επιτρεπτό): ${escapeHtml(name)}`;
+          return `Αρχείο: ${escapeHtml(name)}`;
+        }).join('<br>')}</div>`
       : '';
     const bg = latest ? '#eef2ff' : '#ffffff';
     const border = latest ? '#c7d2fe' : '#e2e8f0';
@@ -666,7 +739,7 @@ function buildPendingThreadHtml(item, allUsers) {
   return blocks.join('');
 }
 
-function buildPendingEmailHtml({ appName, item, allUsers, actor, kind }) {
+function buildPendingEmailHtml({ appName, item, allUsers, actor, kind, fileMail }) {
   const name = escapeHtml(appName || BRAND.name);
   const logoAvailable = !!getLogoFilePath();
   const logoBlock = logoAvailable
@@ -681,6 +754,7 @@ function buildPendingEmailHtml({ appName, item, allUsers, actor, kind }) {
     ? escapeHtml(String(item.dueDate).split('-').reverse().join('/'))
     : '';
   const who = formatUserLabel(allUsers, actor);
+  const mailFiles = fileMail || (kind === 'activity' ? collectPendingMailFiles(item) : { attached: [], skipped: [] });
   return `<!DOCTYPE html><html lang="el"><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#eef2ff;font-family:Arial,Helvetica,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2ff;padding:28px 12px;">
@@ -710,7 +784,7 @@ function buildPendingEmailHtml({ appName, item, allUsers, actor, kind }) {
               <div style="margin-top:3px;font-size:12px;line-height:1.45;color:#64748b;">Μόνο τα μηνύματα. Το τελευταίο ξεχωρίζει.</div>
             </td></tr>
             <tr><td style="padding:10px 14px 14px;">
-              ${buildPendingThreadHtml(item, allUsers)}
+              ${buildPendingThreadHtml(item, allUsers, mailFiles)}
             </td></tr>
           </table>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 4px;">
@@ -718,7 +792,8 @@ function buildPendingEmailHtml({ appName, item, allUsers, actor, kind }) {
               <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:#94a3b8;">ΠΩΣ ΣΥΝΕΧΙΖΕΙΣ</div>
               <div style="margin-top:8px;font-size:13px;line-height:1.5;color:#475569;"><span style="font-weight:700;color:#312e81;">Από το email.</span> Απάντησε σε αυτό το μήνυμα. Η απάντηση και τα συνημμένα μπαίνουν στη συνομιλία και οι υπόλοιποι ενημερώνονται.</div>
               <div style="margin-top:6px;font-size:13px;line-height:1.5;color:#475569;"><span style="font-weight:700;color:#312e81;">Από την εφαρμογή.</span> Το ίδιο γίνεται στην οθόνη Εκκρεμότητες του ${name}. Ό,τι γραφτεί εκεί φαίνεται και εδώ.</div>
-              <div style="margin-top:8px;font-size:12px;line-height:1.45;color:#94a3b8;">Στο θέμα υπάρχει ένας κωδικός μέσα σε αγκύλες. Μην τον σβήνεις: από αυτόν η απάντηση βρίσκει τη σωστή εκκρεμότητα.</div>
+              ${item && item.mailToken ? `<div style="margin-top:10px;font-size:12px;line-height:1.45;color:#64748b;">Κωδικός συνομιλίας: <span style="font-weight:700;color:#312e81;">${escapeHtml(String(item.mailToken))}</span>. Μην τον σβήνεις αν απαντήσεις: από αυτόν βρίσκεται η σωστή εκκρεμότητα.</div>
+              <div style="display:none;max-height:0;overflow:hidden;font-size:0;line-height:0;color:transparent;">[EH-p-${escapeHtml(String(item.mailToken).toLowerCase())}]</div>` : ''}
             </td></tr>
           </table>
         </td></tr>
@@ -746,19 +821,24 @@ async function sendPendingNoticeEmail(item, allUsers, emailConfig, options = {})
   if (!recipients.length) return { skipped: true, reason: 'Δεν βρέθηκαν email παραληπτών' };
   const appName = getAppDisplayName(emailConfig);
   const actor = options.actorUsername || item.createdBy;
+  const fileMail = kind === 'activity'
+    ? collectPendingMailFiles(item, options.fileIds)
+    : { attached: [], skipped: [] };
   const html = buildPendingEmailHtml({
     appName,
     item,
     allUsers,
     actor,
-    kind
+    kind,
+    fileMail
   });
   const subjectKind = kind === 'activity' ? 'pending-activity' : 'pending-created';
   const result = await sendToAll(
     recipients,
-    buildSubject(appName, subjectKind, item.title, item.mailToken, 'p'),
+    buildSubject(appName, subjectKind, item.title, '', 'p'),
     html,
-    emailConfig
+    emailConfig,
+    fileMail.attached
   );
   if (!result.success) return result;
   return { ...result, updatedLastEmailSentAt: new Date().toISOString() };
@@ -818,6 +898,7 @@ module.exports = {
   sendTestEmail,
   sendPendingNoticeEmail,
   buildPendingThreadHtml,
+  collectPendingMailFiles,
   planWorkspaceSend,
   emailResultForClient,
   getRecipientEmails,

@@ -8,6 +8,7 @@ import { useToast } from './ToastProvider';
 import entaxiCatalog from '../../app/core/entaxiCatalog';
 import managedFiles from '../../app/core/managedFiles';
 import EntaxiDiavgeiaSection from './EntaxiDiavgeiaSection';
+import EntaxiMailPanel from './EntaxiMailPanel';
 import { buildEntaxiDiavgeiaRegistryEntry } from '../utils/entaxiDiavgeiaRegistry';
 import { mergeDiavgeiaFormFields } from '../utils/entaxiDiavgeiaFetch';
 import { collectEntaxiApprovalFileNames, collectEntaxiDecisionFileNames, toExistingEntaxiFileObjects } from '../utils/entaxiFileObjects';
@@ -650,6 +651,7 @@ function EntaxisForm({
   const [proskliseis, setProskliseis] = useState([]);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [mailChoice, setMailChoice] = useState(null);
   const [projectSearchTerm, setProjectSearchTerm] = useState('');
   const [showProjectDropdown, setShowProjectDropdown] = useState(false);
   const [prosklisiSearchTerm, setProsklisiSearchTerm] = useState('');
@@ -1272,7 +1274,8 @@ function EntaxisForm({
         })(),
       };
 
-      await onSave(entaxiData);
+      const mailIntent = !editingEntaxi && mailChoice && mailChoice.sendNow ? mailChoice : null;
+      await onSave(entaxiData, mailIntent);
     } catch (error) {
       console.error('Error submitting form:', error);
     } finally {
@@ -1754,6 +1757,8 @@ function EntaxisForm({
                 />
               </FormGroup>
             </Section>
+
+            {!editingEntaxi ? <EntaxiMailPanel variant="form" onChange={setMailChoice} /> : null}
 
             <ButtonContainer>
               <Button type="button" onClick={handleDismiss} disabled={loading}>

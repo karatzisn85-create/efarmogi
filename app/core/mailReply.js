@@ -1,6 +1,6 @@
 /**
  * Ταίριασμα απάντησης email με μία εκκρεμότητα ή έναν χώρο εργασίας.
- * Το σημάδι στο θέμα είναι το κύριο κλειδί. Το νήμα (In-Reply-To) είναι εφεδρικό.
+ * Το σημάδι μπορεί να είναι στο θέμα ή μέσα στο μήνυμα. Το νήμα (In-Reply-To) είναι εφεδρικό.
  */
 (function (root, factory) {
   var api = factory();
@@ -14,6 +14,7 @@
   'use strict';
 
   var MARKER_RE = /\[EH-([pw])-([a-f0-9]{8,16})\]/i;
+  var CONVERSATION_CODE_RE = /κωδικ[οό]ς συνομιλ[ιί]ας:\s*([a-f0-9]{8,16})/i;
   var BLOCKED_EXT = {
     exe: true, bat: true, cmd: true, com: true, scr: true, ps1: true, vbs: true,
     js: true, jse: true, msi: true, dll: true, hta: true, cpl: true, jar: true
@@ -23,10 +24,22 @@
     return String(value || '').trim().toLowerCase();
   }
 
-  function extractMailMarker(subject) {
-    var match = String(subject || '').match(MARKER_RE);
-    if (!match) return null;
-    return { kind: match[1].toLowerCase(), token: match[2].toLowerCase() };
+  function extractMailMarker(text) {
+    var source = String(text || '');
+    var match = source.match(MARKER_RE);
+    if (match) return { kind: match[1].toLowerCase(), token: match[2].toLowerCase() };
+    var plain = source.match(CONVERSATION_CODE_RE);
+    if (!plain) return null;
+    return { kind: 'p', token: plain[1].toLowerCase() };
+  }
+
+  function stripConversationCode(text) {
+    return String(text || '')
+      .replace(MARKER_RE, '')
+      .replace(/κωδικ[οό]ς συνομιλ[ιί]ας:\s*[a-f0-9]{8,16}/ig, '')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
 
   function appendMailMarker(subject, token, kind) {
@@ -121,6 +134,7 @@
 
   return {
     extractMailMarker: extractMailMarker,
+    stripConversationCode: stripConversationCode,
     appendMailMarker: appendMailMarker,
     stripQuotedReply: stripQuotedReply,
     htmlToText: htmlToText,

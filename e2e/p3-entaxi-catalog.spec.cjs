@@ -188,6 +188,60 @@ test('P3-24 Enter στο πεδίο ΑΔΑ ξεκινά ανάκτηση σε έ
   await expect(window.getByRole('heading', { name: 'Νέα τροποποίηση ένταξης' })).toBeVisible();
 });
 
+test('P3-26 η ένταξη στέλνεται προαιρετικά και η απάντηση γυρίζει σε όποιον την κατέγραψε', async ({ app }) => {
+  const { window } = app;
+  await openEntaxeis(window);
+  await window.getByTestId('btn-ent-new').click();
+  await expect(window.getByTestId('ent-mail-section')).toBeVisible();
+  await expect(window.getByTestId('ent-mail-send-now')).not.toBeChecked();
+  await window.getByTestId('ent-form-close').click();
+
+  await window.getByTestId('ent-card-ent-road').click();
+  const detail = window.getByTestId('ent-detail-modal');
+  await expect(detail).toBeVisible();
+  await detail.getByTestId('ent-detail-mail').click();
+  await detail.getByTestId('ent-mail-kind-email').click();
+  await detail.getByTestId('ent-mail-email').fill('paralavwn@example.com');
+  await detail.getByTestId('ent-mail-send').click();
+  await expect(detail.getByTestId('ent-mail-log')).toContainText('paralavwn@example.com', { timeout: 30000 });
+  await detail.getByTestId('ent-detail-close').click();
+  await window.getByTestId('ent-card-ent-road').click();
+  await expect(window.getByTestId('ent-detail-modal').getByTestId('ent-mail-log')).toContainText('paralavwn@example.com');
+  const out = await window.evaluate(async () => window.electronAPI.invoke('e2e-mail-outbox'));
+  const mail = (out.messages || []).find((row) => String(row.to).includes('paralavwn@example.com'));
+  expect(mail).toBeTruthy();
+  expect(mail.replyTo).toBe('ergohubapp@gmail.com');
+  expect(mail.subject).not.toContain('[EH-');
+  expect(mail.html).toContain('Νέα ένταξη');
+  expect(mail.html).toContain('ergoHub');
+});
+
+test('P3-27 η τροποποίηση στέλνεται μαζί με την αρχική ένταξη', async ({ app }) => {
+  const { window, sampleUpload } = app;
+  await openEntaxeis(window);
+  await window.getByTestId('ent-card-ent-road').click();
+  await window.getByTestId('ent-detail-modal').getByRole('button', { name: 'Νέα τροποποίηση' }).click();
+  await expect(window.getByTestId('ent-mail-section')).toBeVisible();
+  await expect(window.getByTestId('ent-mail-send-now')).not.toBeChecked();
+  await window.getByTestId('ent-mod-field-date').fill('2026-12-02');
+  await window.getByTestId('ent-mod-field-comments').fill('Αύξηση για τη γέφυρα');
+  await app.queueOpenFiles([path.join(sampleUpload, 'σχέδιο.pdf')]);
+  await window.getByTestId('ent-mod-file').click();
+  await window.getByTestId('ent-mail-send-now').check();
+  await window.getByTestId('ent-mail-kind-email').click();
+  await window.getByTestId('ent-mail-email').fill('tropopoiisi@example.com');
+  await window.getByTestId('ent-mod-save').click();
+  await expect(window.getByRole('heading', { name: 'Νέα τροποποίηση ένταξης' })).toHaveCount(0, { timeout: 30000 });
+  const out = await window.evaluate(async () => window.electronAPI.invoke('e2e-mail-outbox'));
+  const mail = (out.messages || []).find((row) => String(row.to).includes('tropopoiisi@example.com'));
+  expect(mail).toBeTruthy();
+  expect(mail.replyTo).toBe('ergohubapp@gmail.com');
+  expect(mail.subject).toContain('Τροποποίηση ένταξης');
+  expect(mail.html).toContain('Η ΕΝΤΑΞΗ');
+  expect(mail.html).toContain('Η ΤΡΟΠΟΠΟΙΗΣΗ');
+  expect(mail.html).not.toContain('Αύξηση για τη γέφυρα');
+});
+
 test('P3-25 ένταξη συνδέεται με υποέργα από δύο έργα', async ({ app }) => {
   const { window } = app;
   await openEntaxeis(window);

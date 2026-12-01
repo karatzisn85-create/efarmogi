@@ -1,5 +1,6 @@
 'use strict';
 
+const path = require('path');
 const { test, expect } = require('./helpers/real-app.cjs');
 const { expandCategory } = require('./helpers/actions.cjs');
 
@@ -41,6 +42,19 @@ test('P3-51 εκκρεμότητα μία γραμμή· ο άσχετος συ�
   await app.loginAsRole('USER');
   await openPending(window);
   await expect(window.getByTestId('pending-create')).toHaveCount(0);
+});
+
+test('P3-53 στην εκκρεμότητα μπαίνει αρχείο από το μενού ειδών', async ({ app }) => {
+  const { window, sampleUpload } = app;
+  await openPending(window);
+  await window.getByTestId('pending-create').click();
+  await window.getByTestId('pending-title').fill('Πρακτικό με αρχείο');
+  await window.getByTestId('pending-save').click();
+  await window.getByTestId('pending-list').getByText('Πρακτικό με αρχείο').click();
+  await app.queueOpenFiles([path.join(sampleUpload, 'σχέδιο.pdf')]);
+  await window.getByTestId('pending-add-files').click();
+  await window.getByTestId('pending-file-pdf').click();
+  await expect(window.getByTestId('pending-thread')).toContainText('σχέδιο.pdf');
 });
 
 test('P3-52 ο διαχειριστής βλέπει εκκρεμότητα που κατέγραψε άλλος', async ({ app }) => {

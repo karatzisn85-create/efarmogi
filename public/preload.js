@@ -25,7 +25,7 @@ const ALLOWED_INVOKE = new Set([
   'fix-entaxi-file-objects','get-all-subprojects','get-all-supervisors',
   'get-all-entity-names','get-app-config','getAppVersion','get-audit-log','get-backup-info',
   'get-backup-list','get-backup-settings','get-backup-status','get-backup-location','save-backup-location','select-backup-folder','get-data-dir',
-  'get-document-template-path','get-entaxi-file-path','get-entaxi-files',
+  'get-document-template-path','get-entaxi-file-path','get-entaxi-files','get-entaxi-mail-setup','save-entaxi-mail-default','send-entaxi-mail',
   'get-file-path','get-folder-contents','get-note-files','get-notes-linked-entities','get-online-users','get-projects','get-prosklisi-files','get-registered-engineers',
   'khmdhs-fetch-contract-by-adam',
   'khmdhs-fetch-notice-by-adam',

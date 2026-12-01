@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import styled from 'styled-components';
+import styled, { keyframes } from 'styled-components';
 import { useToast } from './ToastProvider';
 import { showConfirm } from '../utils/confirmModal';
 import pendingItems from '../../app/core/pendingItems';
@@ -414,22 +414,57 @@ const SendBtn = styled.button`
   cursor: pointer;
   font-family: inherit;
   box-shadow: 0 8px 16px rgba(91, 77, 224, 0.35);
-  &:disabled { opacity: 0.4; cursor: default; box-shadow: none; }
+  &:disabled { opacity: ${(p) => (p.$waiting ? 1 : 0.4)}; cursor: default; box-shadow: none; }
   &:hover:not(:disabled) { transform: translateY(-1px); }
+`;
+
+const AttachWrap = styled.div`
+  position: relative;
+  flex-shrink: 0;
 `;
 
 const ClipBtn = styled.button`
   height: 44px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  color: #64748b;
-  font-size: 0.78rem;
+  border: 1px solid #c7d2fe;
+  background: #fff;
+  color: #4338ca;
+  border-radius: 22px;
+  font-size: 0.82rem;
   font-weight: 700;
-  padding: 0 0.35rem;
+  padding: 0 0.85rem;
   cursor: pointer;
   font-family: inherit;
-  &:hover { color: #4f46e5; }
+  &:hover:not(:disabled) { background: #eef2ff; }
+  &:disabled { opacity: 0.5; cursor: default; }
+`;
+
+const AttachMenu = styled.div`
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  min-width: 210px;
+  padding: 0.35rem;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+`;
+
+const AttachItem = styled.button`
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #1e293b;
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  &:hover { background: #eef2ff; color: #3730a3; }
 `;
 
 const Hint = styled.div`
@@ -437,6 +472,34 @@ const Hint = styled.div`
   color: #94a3b8;
   font-size: 0.74rem;
   line-height: 1.35;
+`;
+
+const waitPulse = keyframes`
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+`;
+
+const WaitNote = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.45rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #312e81;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.4;
+`;
+
+const WaitDot = styled.span`
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #4f46e5;
+  animation: ${waitPulse} 0.9s ease-in-out infinite;
 `;
 
 const FileLink = styled.button`
@@ -716,6 +779,18 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [waitNote, setWaitNote] = useState('');
+  const attachRef = useRef(null);
+
+  useEffect(() => {
+    if (!attachOpen) return undefined;
+    const close = (event) => {
+      if (attachRef.current && !attachRef.current.contains(event.target)) setAttachOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [attachOpen]);
   const [emailOn, setEmailOn] = useState(false);
   const [emailBlocked, setEmailBlocked] = useState(false);
   const [personQuery, setPersonQuery] = useState('');
@@ -822,7 +897,11 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
 
   const sendComment = async () => {
     if (!selected || !draft.trim() || busy) return;
+    const willEmail = emailOn && !emailBlocked && (selected.participants || []).length > 0;
     setBusy(true);
+    setWaitNote(willEmail
+      ? 'Στέλνεται το μήνυμα και το email. Περίμενε λίγο, δεν έχει κολλήσει.'
+      : 'Στέλνεται το μήνυμα…');
     try {
       const res = await ipcRenderer.invoke('add-pending-item-comment', {
         actingUsername,
@@ -839,17 +918,28 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
       if (mailProblem) showToast(mailProblem, 'warning');
     } finally {
       setBusy(false);
+      setWaitNote('');
     }
   };
 
-  const addFiles = async () => {
-    if (!selected || busy) return;
-    const picked = await ipcRenderer.invoke('select-multiple-files', {
-      title: 'Αρχεία εκκρεμότητας',
-      allFileTypes: true
-    });
-    if (!picked?.success || !picked.files?.length) return;
+  const FILE_PICKS = [
+    { id: 'all', label: 'Όλα τα είδη', title: 'Αρχεία όλων των ειδών', filters: [{ name: 'Όλα τα αρχεία', extensions: ['*'] }] },
+    { id: 'pdf', label: 'PDF', title: 'Αρχεία PDF', filters: [{ name: 'PDF', extensions: ['pdf'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] },
+    { id: 'word', label: 'Word', title: 'Αρχεία Word', filters: [{ name: 'Word', extensions: ['doc', 'docx'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] },
+    { id: 'excel', label: 'Excel', title: 'Αρχεία Excel', filters: [{ name: 'Excel', extensions: ['xls', 'xlsx'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] },
+    { id: 'image', label: 'Εικόνες', title: 'Εικόνες', filters: [{ name: 'Εικόνες', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] }
+  ];
+
+  const storePickedFiles = async (picked) => {
+    if (!picked?.success || !picked.files?.length) {
+      if (picked?.error) showToast(picked.error, 'error');
+      return;
+    }
+    const willEmail = emailOn && !emailBlocked && (selected.participants || []).length > 0;
     setBusy(true);
+    setWaitNote(willEmail
+      ? 'Μπαίνει το αρχείο και στέλνεται το email. Περίμενε λίγο, δεν έχει κολλήσει.'
+      : 'Μπαίνει το αρχείο…');
     try {
       const res = await ipcRenderer.invoke('add-pending-item-files', {
         actingUsername,
@@ -868,7 +958,29 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
       await load();
     } finally {
       setBusy(false);
+      setWaitNote('');
     }
+  };
+
+  const addFiles = async (pick) => {
+    setAttachOpen(false);
+    if (!selected || busy) return;
+    const picked = await ipcRenderer.invoke('select-multiple-files', {
+      title: pick.title,
+      allFileTypes: true,
+      filters: pick.filters
+    });
+    await storePickedFiles(picked);
+  };
+
+  const addFolder = async () => {
+    setAttachOpen(false);
+    if (!selected || busy) return;
+    const picked = await ipcRenderer.invoke('select-folder-files-flat', {
+      title: 'Φάκελος με αρχεία',
+      skipTempCopy: true
+    });
+    await storePickedFiles(picked);
   };
 
   const changeStatus = async (status) => {
@@ -1128,15 +1240,46 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
               </Thread>
               {canTalk ? (
                 <Dock>
+                  {waitNote ? (
+                    <WaitNote data-testid="pending-sending">
+                      <WaitDot />
+                      {waitNote}
+                    </WaitNote>
+                  ) : null}
                   <Composer>
-                    <ClipBtn type="button" data-testid="pending-add-files" onClick={addFiles}>
-                      Αρχείο
-                    </ClipBtn>
+                    <AttachWrap ref={attachRef}>
+                      <ClipBtn
+                        type="button"
+                        data-testid="pending-add-files"
+                        disabled={busy}
+                        onClick={() => setAttachOpen((open) => !open)}
+                      >
+                        Αρχεία
+                      </ClipBtn>
+                      {attachOpen ? (
+                        <AttachMenu>
+                          {FILE_PICKS.map((pick) => (
+                            <AttachItem
+                              key={pick.id}
+                              type="button"
+                              data-testid={`pending-file-${pick.id}`}
+                              onClick={() => addFiles(pick)}
+                            >
+                              {pick.label}
+                            </AttachItem>
+                          ))}
+                          <AttachItem type="button" data-testid="pending-file-folder" onClick={addFolder}>
+                            Φάκελος
+                          </AttachItem>
+                        </AttachMenu>
+                      ) : null}
+                    </AttachWrap>
                     <TextArea
                       data-testid="pending-comment"
                       value={draft}
                       placeholder="Μήνυμα"
                       rows={1}
+                      disabled={!!waitNote}
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' && !e.shiftKey) {
@@ -1145,8 +1288,8 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                         }
                       }}
                     />
-                    <SendBtn type="button" data-testid="pending-send" disabled={busy || !draft.trim()} onClick={sendComment}>
-                      Αποστολή ➤
+                    <SendBtn type="button" data-testid="pending-send" $waiting={!!waitNote} disabled={busy || !draft.trim()} onClick={sendComment}>
+                      {waitNote ? 'Στέλνεται…' : 'Αποστολή ➤'}
                     </SendBtn>
                   </Composer>
                   {emailBlocked && (selected.participants || []).length ? (

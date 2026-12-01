@@ -55,6 +55,8 @@ const {
   buildAppOpenPromptHtml,
   getAppDisplayName,
 } = require('./taskAssignmentEmailService');
+const entaxiMailSend = require('./entaxiMailSend');
+const entaxiMailCore = require('../app/core/entaxiMail');
 const {
   hashPassword,
   verifyPassword,
@@ -3951,13 +3953,19 @@ ipcMain.handle('add-pending-item-files', async (_event, { actingUsername, itemId
   try {
     const svc = getPendingItemsService();
     if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const existing = svc.readItem(itemId);
+    const beforeIds = new Set(((existing && existing.files) || []).map((file) => file && file.id));
     const result = svc.addFiles({ actingUsername: auth.username, itemId, newFiles: newFiles || [] });
     if (result.success) {
       const raw = svc.readItem(itemId);
+      const fileIds = ((raw && raw.files) || [])
+        .filter((file) => file && !beforeIds.has(file.id))
+        .map((file) => file.id);
       result.email = await deliverPendingEmail(raw, {
         kind: 'activity',
         actorUsername: auth.username,
-        excludeUsernames: [auth.username]
+        excludeUsernames: [auth.username],
+        fileIds
       });
     }
     return result;
@@ -7016,6 +7024,19 @@ ipcMain.handle('save-entaxi', async (event, entaxiData) => {
       try { existingEntaxiData = JSON.parse(fs.readFileSync(jsonPath, 'utf8')); } catch (_e) { /* ignore */ }
     }
     persistAcceptance.preserveAcceptanceFields(existingEntaxiData, savedData);
+    if (existingEntaxiData && existingEntaxiData.recordedBy) {
+      savedData.recordedBy = existingEntaxiData.recordedBy;
+    } else if (!existingEntaxiData) {
+      const recorder = findUserByUsername(loggedInUsername);
+      savedData.recordedBy = {
+        username: (recorder && recorder.username) || loggedInUsername || '',
+        fullName: (recorder && recorder.fullName) || ''
+      };
+    }
+    if (existingEntaxiData && Array.isArray(existingEntaxiData.mailDispatches)) {
+      savedData.mailDispatches = existingEntaxiData.mailDispatches;
+    }
+    delete savedData.mailIntent;
     if (existingEntaxiData && Array.isArray(existingEntaxiData.modifications)) {
       savedData.modifications = existingEntaxiData.modifications;
     } else if (!existingEntaxiData) {
@@ -7183,6 +7204,105 @@ ipcMain.handle('load-entaxi-data', async (event, entaxiId) => {
   }
 });
 
+function entaxiMailActor() {
+  const user = findUserByUsername(loggedInUsername);
+  if (!user || !isSuperAdminOrAdminUser(loggedInUsername)) return null;
+  return user;
+}
+
+ipcMain.handle('get-entaxi-mail-setup', async () => {
+  const actor = entaxiMailActor();
+  if (!actor) return { success: false, error: 'Δεν έχετε δικαίωμα' };
+  const users = loadUsers()
+    .filter((user) => user && user.active !== false && user.approved !== false)
+    .map((user) => ({
+      username: user.username,
+      fullName: user.fullName || user.username,
+      email: user.email || '',
+      hasEmail: entaxiMailCore.isEmail(user.email)
+    }));
+  const stored = entaxiMailSend.loadDefault(dataDir);
+  return {
+    success: true,
+    users,
+    defaultChoice: entaxiMailCore.describeDefault(stored, loadUsers())
+  };
+});
+
+ipcMain.handle('save-entaxi-mail-default', async (_event, payload = {}) => {
+  const actor = entaxiMailActor();
+  if (!actor) return { success: false, error: 'Δεν έχετε δικαίωμα' };
+  const choice = entaxiMailCore.evaluateRecipient({
+    kind: payload.kind,
+    username: payload.username,
+    email: payload.email,
+    users: loadUsers()
+  });
+  if (!choice.ok) return { success: false, error: choice.error };
+  entaxiMailSend.saveDefault(dataDir, {
+    kind: choice.kind,
+    username: choice.username || '',
+    email: choice.kind === 'email' ? choice.email : '',
+    updatedAt: new Date().toISOString(),
+    updatedBy: actor.username
+  });
+  return { success: true, defaultChoice: entaxiMailCore.describeDefault(entaxiMailSend.loadDefault(dataDir), loadUsers()) };
+});
+
+ipcMain.handle('send-entaxi-mail', async (_event, payload = {}) => {
+  const actor = entaxiMailActor();
+  if (!actor) return { success: false, error: 'Δεν έχετε δικαίωμα' };
+  try {
+    const entaxiId = String(payload.entaxiId || '').trim();
+    const entaxiRoot = path.resolve(entaxisDir, entaxiId);
+    const entaxisRoot = path.resolve(entaxisDir);
+    const jsonPath = path.join(entaxiRoot, 'data.json');
+    if (!entaxiId || entaxiRoot === entaxisRoot || !entaxiRoot.startsWith(entaxisRoot + path.sep) || !fs.existsSync(jsonPath)) {
+      return { success: false, error: 'Δεν βρέθηκε η ένταξη' };
+    }
+    const entaxi = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    const modificationId = String(payload.modificationId || '').trim();
+    let modification = null;
+    if (modificationId) {
+      modification = (Array.isArray(entaxi.modifications) ? entaxi.modifications : [])
+        .find((item) => item && item.modificationId === modificationId) || null;
+      if (!modification) return { success: false, error: 'Δεν βρέθηκε η τροποποίηση' };
+    }
+    const replyUser = entaxiMailCore.resolveReplyUser(
+      modification ? modification.recordedBy : entaxi.recordedBy,
+      actor,
+      loadUsers(),
+      modification ? 'την τροποποίηση' : 'την ένταξη'
+    );
+    if (!replyUser.ok) return { success: false, error: replyUser.error };
+    const recorder = replyUser.user;
+    if (replyUser.stamp) {
+      const stamp = { username: recorder.username, fullName: recorder.fullName || '' };
+      if (modification) modification.recordedBy = stamp;
+      else entaxi.recordedBy = stamp;
+      safeWriteJSON(jsonPath, entaxi);
+    }
+    const reportBuffer = Buffer.from(String(payload.reportBase64 || ''), 'base64');
+    const result = await entaxiMailSend.sendEntaxiMail({
+      dataDir,
+      entaxisDir,
+      emailConfig: loadEmailConfig(dataDir),
+      entaxi,
+      users: loadUsers(),
+      recordedBy: recorder,
+      prosklisiTitle: String(payload.prosklisiTitle || '').trim(),
+      reportBuffer,
+      recipient: payload.recipient || {},
+      setAsDefault: !!payload.setAsDefault,
+      actor,
+      modification
+    });
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message || 'Η αποστολή δεν ολοκληρώθηκε' };
+  }
+});
+
 // Download entaxi file
 ipcMain.handle('download-entaxi-file', async (event, entaxiId, fileName, preferModification = false) => {
   try {
@@ -7261,7 +7381,8 @@ ipcMain.handle('save-modification', async (event, entaxiId, modificationData) =>
       await fs.promises.mkdir(modificationsDir, { recursive: true });
     }
     
-    const modificationDir = path.join(modificationsDir, `ΤΡΟΠ_${existingData.modifications ? existingData.modifications.length + 1 : 1}`);
+    const modificationFolderName = `ΤΡΟΠ_${existingData.modifications ? existingData.modifications.length + 1 : 1}`;
+    const modificationDir = path.join(modificationsDir, modificationFolderName);
     if (!(await pathExists(modificationDir))) {
       await fs.promises.mkdir(modificationDir, { recursive: true });
     }
@@ -7307,6 +7428,13 @@ ipcMain.handle('save-modification', async (event, entaxiId, modificationData) =>
     if (!existingData.modifications) {
       existingData.modifications = [];
     }
+    const recorder = findUserByUsername(loggedInUsername);
+    savedModification.recordedBy = {
+      username: (recorder && recorder.username) || loggedInUsername || '',
+      fullName: (recorder && recorder.fullName) || ''
+    };
+    savedModification.filesDirName = modificationFolderName;
+    delete savedModification.mailIntent;
     existingData.modifications.push(savedModification);
     
     // Update timestamp
@@ -7550,10 +7678,26 @@ ipcMain.handle('select-file', async (event, title = 'Επιλογή Αρχείο
 // File picker for multiple files (entaxis: έγγραφα · chat/χώρος: όλα τα αρχεία με allFileTypes)
 ipcMain.handle('select-multiple-files', async (event, arg = 'Επιλογή Αρχείων') => {
   try {
+    const queued = takeE2EOpenFiles();
+    if (queued) {
+      if (!queued.length) return { success: false, canceled: true };
+      return {
+        success: true,
+        files: queued.map((filePath) => ({
+          filePath,
+          fileName: path.basename(filePath).replace(/[<>:"/\\|?*]/g, '_')
+        }))
+      };
+    }
     const { dialog } = require('electron');
     const title = typeof arg === 'string' ? arg : (arg?.title || 'Επιλογή Αρχείων');
     const allFileTypes = typeof arg === 'object' && !!arg?.allFileTypes;
-    const filters = allFileTypes
+    const customFilters = typeof arg === 'object' && Array.isArray(arg.filters)
+      ? arg.filters.filter((item) => item && item.name && Array.isArray(item.extensions) && item.extensions.length)
+      : [];
+    const filters = customFilters.length
+      ? customFilters
+      : allFileTypes
       ? [{ name: 'Όλα τα αρχεία', extensions: ['*'] }]
       : [
           { name: 'Έγγραφα (PDF, Word)', extensions: ['pdf', 'doc', 'docx'] },
@@ -8685,6 +8829,9 @@ ipcMain.handle('update-entaxi-modification', async (event, modificationData) => 
         mergedModification.approvalPDFs = names.concat([approvalName]);
       }
     }
+    if (previousModification.recordedBy) mergedModification.recordedBy = previousModification.recordedBy;
+    if (previousModification.filesDirName) mergedModification.filesDirName = previousModification.filesDirName;
+    delete mergedModification.mailIntent;
 
     // Update the modification with saved file names
     existingData.modifications[modificationIndex] = mergedModification;

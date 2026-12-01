@@ -3,11 +3,14 @@ import styled from 'styled-components';
 import { useToast } from './ToastProvider';
 import { buildEntaxiDetailReportPayload } from '../utils/entaxiDetailReportData';
 import { exportEntaxiDetailReport } from '../utils/entaxiDetailReportExport';
+import EntaxiMailPanel from './EntaxiMailPanel';
 import { openEntaxiDiavgeiaDocument } from '../utils/entaxiDiavgeiaRegistry';
 import { getEntityLinkedNotes } from './LinkedNoteSticker';
 import { entaxiHasStoredAcceptance, resolveEntaxiSubprojectLinks } from '../utils/entaxiProjectDraft';
 import { normalizeLinkedOrimanthiProposals } from '../utils/prosklisiDeadlineUtils';
 import persistAcceptance from '../../app/core/entaxiAcceptancePersist';
+
+const ipcRenderer = window.electronAPI;
 
 const Overlay = styled.div`
   position: absolute;
@@ -596,19 +599,32 @@ function EntaxiDetailModal({
   appVersion = '',
   organizationName = '',
   blockEscape = false,
+  onMailRecorded,
 }) {
   const { showToast } = useToast();
   const [exporting, setExporting] = useState(false);
+  const [mailOpen, setMailOpen] = useState(false);
+  const [mailBusy, setMailBusy] = useState(false);
+  const [dispatches, setDispatches] = useState(() => entaxi?.mailDispatches || []);
+
+  useEffect(() => {
+    setDispatches(entaxi?.mailDispatches || []);
+    setMailOpen(false);
+  }, [entaxi?.entaxiId]);
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== 'Escape' || exporting || blockEscape) return;
+      if (e.key !== 'Escape' || exporting || mailBusy || blockEscape) return;
       e.stopPropagation();
+      if (mailOpen) {
+        setMailOpen(false);
+        return;
+      }
       onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, exporting, blockEscape]);
+  }, [onClose, exporting, blockEscape, mailOpen, mailBusy]);
 
   const linkedInvitation = useMemo(() => {
     if (!entaxi?.prosklisiId) return null;
@@ -657,6 +673,66 @@ function EntaxiDetailModal({
 
   const hasStoredAcceptance = entaxiHasStoredAcceptance(entaxi);
 
+  const bytesToBase64 = (bytes) => {
+    const chunk = 0x8000;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  };
+
+  const handleSendMail = async (choice) => {
+    if (!entaxi?.entaxiId || mailBusy) return;
+    setMailBusy(true);
+    try {
+      showToast('Ετοιμάζεται η αναφορά και το email. Περίμενε λίγο.', 'info');
+      const stored = await ipcRenderer.invoke('load-entaxi-data', entaxi.entaxiId);
+      const source = stored && stored.entaxiId ? stored : entaxi;
+      const prosklisi = (proskliseis || []).find((item) => item.prosklisiId === source.prosklisiId);
+      const report = await exportEntaxiDetailReport({
+        entaxi: source,
+        proskliseis,
+        linkedNotesMap,
+        notes,
+        appConfig,
+        appVersion,
+        organizationName,
+        returnBytes: true
+      });
+      if (!report?.success || !report.buffer) {
+        showToast('Η αναφορά δεν δημιουργήθηκε και το email δεν έφυγε.', 'warning');
+        return;
+      }
+      const sent = await ipcRenderer.invoke('send-entaxi-mail', {
+        entaxiId: entaxi.entaxiId,
+        prosklisiTitle: prosklisi?.title || '',
+        reportBase64: bytesToBase64(report.buffer),
+        setAsDefault: !!choice?.setAsDefault,
+        recipient: {
+          kind: choice?.kind,
+          username: choice?.username,
+          email: choice?.email
+        }
+      });
+      if (!sent?.success) {
+        showToast(sent?.error || 'Το email δεν έφυγε.', 'error');
+        return;
+      }
+      setDispatches(sent.mailDispatches || []);
+      if (typeof onMailRecorded === 'function') onMailRecorded(sent.mailDispatches || []);
+      setMailOpen(false);
+      showToast(
+        sent.missingDecision && sent.missingDecision.length
+          ? 'Η ένταξη στάλθηκε. Κάποιο αρχείο απόφασης δεν βρέθηκε.'
+          : 'Η ένταξη στάλθηκε.',
+        sent.missingDecision && sent.missingDecision.length ? 'warning' : 'success'
+      );
+    } finally {
+      setMailBusy(false);
+    }
+  };
+
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -702,6 +778,17 @@ function EntaxiDetailModal({
             </HeaderBadges>
           </HeaderLeft>
           <HeaderActions>
+            {canManageWorkflow ? (
+              <HeaderEditBtn
+                type="button"
+                data-testid="ent-detail-mail"
+                disabled={mailBusy}
+                onClick={() => setMailOpen(true)}
+                title="Αποστολή ένταξης με email"
+              >
+                Αποστολή
+              </HeaderEditBtn>
+            ) : null}
             <HeaderEditBtn
               type="button"
               data-testid="ent-detail-report"
@@ -717,6 +804,19 @@ function EntaxiDetailModal({
 
         <ModalBody>
           <ModalBodyInner>
+            {(dispatches || []).length ? (
+              <p data-testid="ent-mail-log" style={{ margin: '0 0 0.8rem', color: '#4338ca', fontSize: '0.82rem', fontWeight: 650 }}>
+                {`Τελευταία αποστολή${dispatches[dispatches.length - 1].kind === 'modification' ? ' τροποποίησης' : ''} προς ${(dispatches[dispatches.length - 1].toLabel || dispatches[dispatches.length - 1].to)} από ${dispatches[dispatches.length - 1].byName || 'τον διαχειριστή'}`}
+              </p>
+            ) : null}
+            {mailOpen ? (
+              <EntaxiMailPanel
+                variant="detail"
+                dispatches={dispatches}
+                busy={mailBusy}
+                onSend={handleSendMail}
+              />
+            ) : null}
             <HeroStrip>
               <HeroChip $border="rgba(16, 185, 129, 0.3)">
                 <HeroChipLabel>Τρέχον σύνολο</HeroChipLabel>

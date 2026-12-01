@@ -75,7 +75,11 @@ function createInboundReplyPoller(deps) {
     const messageId = String(parsed.messageId || '').trim();
     const from = addressOf(parsed.from);
     if (mailReply.isOwnMailbox(from, mailboxUser)) return { skipped: 'own' };
-    const marker = mailReply.extractMailMarker(parsed.subject || '');
+    const marker = mailReply.extractMailMarker([
+      parsed.subject || '',
+      parsed.text || '',
+      mailReply.htmlToText(parsed.html || '')
+    ].join('\n'));
     const referencedIds = mailReply.collectReferenceIds(parsed);
     if (!marker && !referencedIds.length) return { skipped: 'no-marker' };
 
@@ -120,7 +124,9 @@ function createInboundReplyPoller(deps) {
     const author = (users || []).find((u) => mailReply.normalizeEmail(u.email) === mailReply.normalizeEmail(from));
     if (!author) return { skipped: 'sender' };
 
-    const plain = mailReply.stripQuotedReply(parsed.text || mailReply.htmlToText(parsed.html || ''));
+    const plain = mailReply.stripConversationCode(
+      mailReply.stripQuotedReply(parsed.text || mailReply.htmlToText(parsed.html || ''))
+    );
     const tempFiles = [];
     const attachments = Array.isArray(parsed.attachments) ? parsed.attachments : [];
     for (const att of attachments) {

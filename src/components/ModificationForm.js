@@ -11,6 +11,7 @@ import {
 import { parseGreekAmountString } from '../utils/khmdhsFields';
 import { useToast } from './ToastProvider';
 import EntaxiDiavgeiaSection from './EntaxiDiavgeiaSection';
+import EntaxiMailPanel from './EntaxiMailPanel';
 import { buildEntaxiDiavgeiaRegistryEntry } from '../utils/entaxiDiavgeiaRegistry';
 import { mergeDiavgeiaFormFields } from '../utils/entaxiDiavgeiaFetch';
 import {
@@ -154,6 +155,7 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [mailChoice, setMailChoice] = useState(null);
   const overlayRef = useRef(null);
   const formBoxRef = useRef(null);
   const frozenOffsetRef = useRef(null);
@@ -497,7 +499,8 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
         cumulativeAmount: formatEntaxiAmount(absoluteNewTotal)
       };
 
-      await onSave(modificationData);
+      const mailIntent = !isEditMode && mailChoice && mailChoice.sendNow ? mailChoice : null;
+      await onSave(modificationData, mailIntent);
     } catch (error) {
       console.error('Error submitting form:', error);
     } finally {
@@ -560,6 +563,7 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
                 type="date"
                 value={formData.date}
                 onChange={(e) => handleInputChange('date', e.target.value)}
+                data-testid="ent-mod-field-date"
               />
               {errors.date && <ErrorMessage>{errors.date}</ErrorMessage>}
             </FormGroup>
@@ -631,6 +635,7 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
                 onChange={(e) => handleInputChange('comments', e.target.value)}
                 placeholder="Περιγράψτε τις τροποποιήσεις που έχουν γίνει πέραν του αρχικού ποσού της ένταξης..."
                 rows={5}
+                data-testid="ent-mod-field-comments"
               />
               {errors.comments && <ErrorMessage>{errors.comments}</ErrorMessage>}
             </FormGroup>
@@ -639,6 +644,7 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
               <Label>Αρχείο Τροποποίησης (PDF, Word) *</Label>
               <FileSelectButton
                 type="button"
+                data-testid="ent-mod-file"
                 onClick={() => handleFileSelect('modificationPDF', 'Επιλογή Αρχείου Τροποποίησης (PDF, Word)')}
               >
                 Επιλογή αρχείου
@@ -663,11 +669,22 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
             </FormGroup>
           </FormGrid>
 
+          {!isEditMode ? (
+            <EntaxiMailPanel
+              variant="form"
+              onChange={setMailChoice}
+              title="Αποστολή τροποποίησης"
+              hint="Προαιρετικά. Φεύγουν η αρχική ένταξη, αυτή η τροποποίηση και η πλήρης αναφορά. Η απάντηση πηγαίνει στο email όποιου κατέγραψε την τροποποίηση."
+              sendLabel="Να σταλεί αυτή η τροποποίηση μόλις αποθηκευτεί"
+              savedNotice="Ο προεπιλεγμένος παραλήπτης αποθηκεύτηκε για τις επόμενες."
+            />
+          ) : null}
+
           <ButtonContainer>
             <Button type="button" onClick={onClose} disabled={loading}>
               Ακύρωση
             </Button>
-            <Button type="submit" primary disabled={loading}>
+            <Button type="submit" primary disabled={loading} data-testid="ent-mod-save">
               {loading ? 'Αποθήκευση...' : 'Αποθήκευση τροποποίησης'}
             </Button>
           </ButtonContainer>

@@ -23,6 +23,7 @@ import {
 } from '../utils/entaxiAmountUtils';
 import { parseGreekAmountString } from '../utils/khmdhsFields';
 import entaxiCatalog from '../../app/core/entaxiCatalog';
+import { exportEntaxiDetailReport } from '../utils/entaxiDetailReportExport';
 import persistAcceptance from '../../app/core/entaxiAcceptancePersist';
 import {
   entaxiHasStoredAcceptance,
@@ -2021,7 +2022,16 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
     setAcceptanceFilter((prev) => (prev === value ? '' : value));
   };
 
-  const handleSaveEntaxi = async (entaxiData) => {
+  const bytesToBase64 = (bytes) => {
+    const chunk = 0x8000;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  };
+
+  const handleSaveEntaxi = async (entaxiData, mailIntent) => {
     try {
       const result = await ipcRenderer.invoke('save-entaxi', entaxiData);
       if (result && result.success === false) {
@@ -2029,6 +2039,44 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
         return;
       }
       const savedId = editingEntaxi?.entaxiId || entaxiData?.entaxiId;
+      if (mailIntent && savedId) {
+        showToast('Η ένταξη αποθηκεύτηκε. Ετοιμάζεται το email…', 'info');
+        const stored = await ipcRenderer.invoke('load-entaxi-data', savedId);
+        const source = stored && stored.entaxiId ? stored : { ...entaxiData, entaxiId: savedId };
+        const prosklisi = (proskliseis || []).find((item) => item.prosklisiId === source.prosklisiId);
+        const report = await exportEntaxiDetailReport({
+          entaxi: source,
+          proskliseis,
+          linkedNotesMap,
+          notes,
+          appConfig,
+          appVersion,
+          organizationName,
+          returnBytes: true
+        });
+        if (!report?.success || !report.buffer) {
+          showToast('Η ένταξη αποθηκεύτηκε. Η αναφορά δεν δημιουργήθηκε και το email δεν έφυγε.', 'warning');
+        } else {
+          const sent = await ipcRenderer.invoke('send-entaxi-mail', {
+            entaxiId: savedId,
+            prosklisiTitle: prosklisi?.title || '',
+            reportBase64: bytesToBase64(report.buffer),
+            setAsDefault: !!mailIntent.setAsDefault,
+            recipient: {
+              kind: mailIntent.kind,
+              username: mailIntent.username,
+              email: mailIntent.email
+            }
+          });
+          if (!sent?.success) {
+            showToast(`Η ένταξη αποθηκεύτηκε. Το email δεν έφυγε: ${sent?.error || 'άγνωστο σφάλμα'}`, 'warning');
+          } else if (sent.missingDecision && sent.missingDecision.length) {
+            showToast('Η ένταξη στάλθηκε. Κάποιο αρχείο απόφασης δεν βρέθηκε και δεν επισυνάφθηκε.', 'warning');
+          } else {
+            showToast('Η ένταξη αποθηκεύτηκε και στάλθηκε.', 'success');
+          }
+        }
+      }
       setIsFormOpen(false);
       setEditingEntaxi(null);
       setCreateProsklisiId('');
@@ -2043,7 +2091,7 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
     }
   };
 
-  const handleSaveModification = async (modificationData) => {
+  const handleSaveModification = async (modificationData, mailIntent) => {
     try {
       const result = await ipcRenderer.invoke('save-modification', selectedEntaxiForMod.entaxiId, modificationData);
       if (result && result.success === false) {
@@ -2051,6 +2099,49 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
         return;
       }
       const savedId = selectedEntaxiForMod?.entaxiId;
+      if (mailIntent && savedId) {
+        showToast('Η τροποποίηση αποθηκεύτηκε. Ετοιμάζεται το email…', 'info');
+        const stored = await ipcRenderer.invoke('load-entaxi-data', savedId);
+        const source = stored && stored.entaxiId ? stored : null;
+        if (!source) {
+          showToast('Η τροποποίηση αποθηκεύτηκε. Η αναφορά δεν δημιουργήθηκε και το email δεν έφυγε.', 'warning');
+        } else {
+          const prosklisi = (proskliseis || []).find((item) => item.prosklisiId === source.prosklisiId);
+          const report = await exportEntaxiDetailReport({
+            entaxi: source,
+            proskliseis,
+            linkedNotesMap,
+            notes,
+            appConfig,
+            appVersion,
+            organizationName,
+            returnBytes: true
+          });
+          if (!report?.success || !report.buffer) {
+            showToast('Η τροποποίηση αποθηκεύτηκε. Η αναφορά δεν δημιουργήθηκε και το email δεν έφυγε.', 'warning');
+          } else {
+            const sent = await ipcRenderer.invoke('send-entaxi-mail', {
+              entaxiId: savedId,
+              modificationId: modificationData.modificationId,
+              prosklisiTitle: prosklisi?.title || '',
+              reportBase64: bytesToBase64(report.buffer),
+              setAsDefault: !!mailIntent.setAsDefault,
+              recipient: {
+                kind: mailIntent.kind,
+                username: mailIntent.username,
+                email: mailIntent.email
+              }
+            });
+            if (!sent?.success) {
+              showToast(`Η τροποποίηση αποθηκεύτηκε. Το email δεν έφυγε: ${sent?.error || 'άγνωστο σφάλμα'}`, 'warning');
+            } else if ((sent.missingDecision && sent.missingDecision.length) || sent.missingModification) {
+              showToast('Η τροποποίηση στάλθηκε. Κάποιο αρχείο δεν βρέθηκε και δεν επισυνάφθηκε.', 'warning');
+            } else {
+              showToast('Η τροποποίηση αποθηκεύτηκε και στάλθηκε.', 'success');
+            }
+          }
+        }
+      }
       setIsModificationFormOpen(false);
       setSelectedEntaxiForMod(null);
       releaseEntaxiLockHold(savedId, 'mod');
@@ -3096,6 +3187,16 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
             appConfig={appConfig}
             appVersion={appVersion}
             organizationName={organizationName}
+            onMailRecorded={async (mailDispatches) => {
+              const id = selectedDetailEntaxi?.entaxiId;
+              if (id) {
+                setSelectedDetailEntaxi((prev) => (prev && prev.entaxiId === id ? { ...prev, mailDispatches } : prev));
+                setEntaxeis((prev) => prev.map((row) => (
+                  row.entaxiId === id ? { ...row, mailDispatches } : row
+                )));
+              }
+              await loadEntaxeis({ silent: true });
+            }}
             blockEscape={!isOpen || fileViewerOpen || !!acceptanceSearchEntaxi}
           />
         )}

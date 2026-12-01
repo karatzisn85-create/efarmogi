@@ -59,6 +59,10 @@ test('το σημάδι του email δένει την απάντηση στη �
   assert.equal(marker.kind, 'p');
   assert.equal(marker.token, 'ab12cd34ef');
   assert.equal(mail.extractMailMarker('χωρίς σημάδι'), null);
+  const fromBody = mail.extractMailMarker('Κωδικός συνομιλίας: ab12cd34ef');
+  assert.equal(fromBody.kind, 'p');
+  assert.equal(fromBody.token, 'ab12cd34ef');
+  assert.equal(mail.stripConversationCode('Εντάξει.\nΚωδικός συνομιλίας: ab12cd34ef'), 'Εντάξει.');
   const reply = 'Θα το κοιτάξω αύριο.\n\nΣτις Δευ, 30 Νοε 2026 στις 5:00 μ.μ., ο/η Boss <boss@example.com> έγραψε:\n> παλιό';
   assert.equal(mail.stripQuotedReply(reply), 'Θα το κοιτάξω αύριο.');
   assert.equal(mail.senderIsAllowed('Maria@Example.com', ['maria@example.com']), true);
