@@ -129,6 +129,26 @@ const SelectedFileNote = styled.div`
   font-weight: 600;
 `;
 
+const ChangeOverlay = styled(FormOverlay)`
+  z-index: 10040;
+  align-items: center;
+`;
+
+const ChangeCard = styled(FormContainer)`
+  max-width: min(640px, calc(100vw - 2rem));
+`;
+
+const ChangeBody = styled.div`
+  padding: 1.15rem 1.35rem 1.25rem;
+`;
+
+const ChangeHint = styled.p`
+  margin: 0 0 0.85rem;
+  color: #334155;
+  font-size: 0.92rem;
+  line-height: 1.5;
+`;
+
 function fileRefDisplayName(file) {
   if (!file) return '';
   if (typeof file === 'string') return file.trim();
@@ -156,6 +176,9 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [mailChoice, setMailChoice] = useState(null);
+  const [askChange, setAskChange] = useState(false);
+  const [excerpt, setExcerpt] = useState('');
+  const pendingSendRef = useRef(null);
   const overlayRef = useRef(null);
   const formBoxRef = useRef(null);
   const frozenOffsetRef = useRef(null);
@@ -201,6 +224,9 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
         setDiavgeiaAutoFilled(new Set());
       }
       setErrors({});
+      setAskChange(false);
+      setExcerpt('');
+      pendingSendRef.current = null;
       formHydratedRef.current = true;
     } else {
       frozenOffsetRef.current = null;
@@ -460,12 +486,11 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+    if (askChange) return;
+
     if (!validateForm()) {
       return;
     }
-
-    setLoading(true);
 
     try {
       const baselineTotal = getBaselineTotal();
@@ -500,7 +525,24 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
       };
 
       const mailIntent = !isEditMode && mailChoice && mailChoice.sendNow ? mailChoice : null;
-      await onSave(modificationData, mailIntent);
+      if (mailIntent) {
+        const typedEmail = String(mailIntent.email || '').trim().toLowerCase();
+        const emailReady = mailIntent.kind === 'email'
+          && typedEmail.indexOf('@') > 0
+          && typedEmail.indexOf(' ') === -1
+          && typedEmail.length <= 180;
+        const userReady = mailIntent.kind !== 'email' && String(mailIntent.username || '').trim();
+        if (!emailReady && !userReady) {
+          showToast('Διαλέξτε παραλήπτη πριν την αποστολή.', 'warning');
+          return;
+        }
+        pendingSendRef.current = { modificationData, mailIntent };
+        setExcerpt('');
+        setAskChange(true);
+        return;
+      }
+      setLoading(true);
+      await onSave(modificationData, null);
     } catch (error) {
       console.error('Error submitting form:', error);
     } finally {
@@ -508,11 +550,65 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
     }
   };
 
+  const confirmChangeSend = async () => {
+    const text = excerpt.trim();
+    const pending = pendingSendRef.current;
+    if (!pending || !text || text.length > 6000) return;
+    setAskChange(false);
+    setLoading(true);
+    try {
+      await onSave(
+        { ...pending.modificationData, changeExcerpt: text },
+        { ...pending.mailIntent, changeText: text }
+      );
+    } catch (error) {
+      console.error('Error submitting modification mail:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const viewModificationFile = async () => {
+    const filePath = formData.modificationPDF && formData.modificationPDF.filePath;
+    if (!filePath) {
+      showToast('Δεν βρέθηκε το αρχείο της τροποποίησης για προβολή.', 'warning');
+      return;
+    }
+    try {
+      const result = await window.electronAPI.invoke('open-pdf-file', filePath);
+      if (result && result.success === false) {
+        showToast(result.error || 'Το αρχείο δεν άνοιξε.', 'error');
+      }
+    } catch (error) {
+      showToast('Το αρχείο δεν άνοιξε.', 'error');
+    }
+  };
+
+  useEffect(() => {
+    if (!askChange) return undefined;
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      setAskChange(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [askChange]);
+
+  useEffect(() => {
+    const el = formBoxRef.current;
+    if (!el) return undefined;
+    if (askChange) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+    return () => el.removeAttribute('inert');
+  }, [askChange, isOpen]);
+
   if (!isOpen || !entaxi) return null;
 
   const newAmountCalc = calculateNewAmount();
+  const excerptReady = excerpt.trim().length > 0 && excerpt.trim().length <= 6000;
 
-  return createPortal(
+  const formModal = createPortal(
     <FormOverlay
       ref={overlayRef}
       style={suspended ? { display: 'none' } : undefined}
@@ -520,7 +616,10 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
         if (restoringScrollRef.current) return;
         overlayScrollRef.current = overlayRef.current?.scrollTop || 0;
       }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => {
+        if (askChange) return;
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <FormContainer ref={formBoxRef}>
         <FormHero>
@@ -693,6 +792,64 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
       </FormContainer>
     </FormOverlay>,
     document.body
+  );
+
+  const changeModal = askChange && !suspended ? createPortal(
+    <ChangeOverlay data-testid="ent-mod-change-modal">
+      <ChangeCard>
+        <FormHero>
+          <HeroText>
+            <HeroEyebrow>Αποστολή τροποποίησης</HeroEyebrow>
+            <FormTitle>Τι αλλάζει</FormTitle>
+          </HeroText>
+          <HeroActions>
+            <CloseButton type="button" onClick={() => setAskChange(false)} aria-label="Κλείσιμο">×</CloseButton>
+          </HeroActions>
+        </FormHero>
+        <ChangeBody>
+          <ChangeHint>
+            Ανοίξτε την τροποποίηση, αντιγράψτε το απόσπασμα που λέει τι τροποποιείται και επικολλήστε το εδώ. Αυτό θα δει ο παραλήπτης, στην αρχή του email.
+          </ChangeHint>
+          <Button type="button" data-testid="ent-mod-change-view" onClick={viewModificationFile}>
+            Προβολή τροποποίησης
+          </Button>
+          <TextArea
+            data-testid="ent-mod-change-text"
+            value={excerpt}
+            rows={8}
+            autoFocus
+            style={{ marginTop: '0.85rem' }}
+            placeholder="Επικολλήστε εδώ το κείμενο της τροποποίησης"
+            onChange={(e) => setExcerpt(e.target.value)}
+          />
+          {excerpt.trim().length > 6000 ? (
+            <ErrorMessage>Το κείμενο είναι πολύ μεγάλο. Κρατήστε μόνο το απόσπασμα που περιγράφει την αλλαγή.</ErrorMessage>
+          ) : null}
+          <ButtonContainer>
+            <Button type="button" onClick={() => setAskChange(false)}>
+              Πίσω
+            </Button>
+            <Button
+              type="button"
+              primary
+              data-testid="ent-mod-change-send"
+              disabled={!excerptReady || loading}
+              onClick={confirmChangeSend}
+            >
+              Αποστολή
+            </Button>
+          </ButtonContainer>
+        </ChangeBody>
+      </ChangeCard>
+    </ChangeOverlay>,
+    document.body
+  ) : null;
+
+  return (
+    <>
+      {formModal}
+      {changeModal}
+    </>
   );
 }
 

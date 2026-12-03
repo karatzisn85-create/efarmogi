@@ -48,7 +48,10 @@ async function deliver(ctx, entaxi, extra = {}) {
     recipient: { kind: 'email', email: 'paralavwn@example.com' },
     setAsDefault: false,
     actor: maria,
-    ...extra
+    ...extra,
+    changeText: Object.prototype.hasOwnProperty.call(extra, 'changeText')
+      ? extra.changeText
+      : (extra.modification ? 'Αυξάνεται ο προϋπολογισμός της γέφυρας.' : '')
   });
   const mail = takeE2EMailOutbox()[0];
   return { result, mail };
@@ -139,6 +142,8 @@ test('τροποποίηση μετά από παλαιότερη: σωστό π
   assert.equal(result.dispatch.kind, 'modification');
   assert.equal(mail.replyTo, 'maria@dimos.gr');
   assert.match(mail.subject, /Τροποποίηση ένταξης/);
+  assert.match(mail.html, /Τι αλλάζει/);
+  assert.match(mail.html, /Αυξάνεται ο προϋπολογισμός της γέφυρας/);
   assert.match(mail.html, /Αρχικό ποσό/);
   assert.match(mail.html, /100\.000,00 €/);
   assert.match(mail.html, /Τρέχον ποσό/);
@@ -203,6 +208,29 @@ test('ίδιο όνομα αρχείου δεν σκεπάζει την απόφ
   };
   const { result } = await deliver(ctx, entaxi, { modification: fresh, recordedBy: maria });
   assert.deepEqual(result.attached, ['απόφαση.pdf', 'Τροποποίηση - απόφαση.pdf', 'Αναφορά ένταξης.pdf']);
+});
+
+test('τροποποίηση χωρίς το κείμενο της αλλαγής δεν φεύγει', async () => {
+  const ctx = workspace();
+  put(path.join(ctx.base, 'ΑΡΧΕΙΑ_ΕΝΤΑΞΗΣ'), 'απόφαση.pdf');
+  const fresh = {
+    modificationId: 'mod-empty',
+    date: '2026-12-05',
+    changeAmount: false,
+    modificationPDF: 'απόφαση.pdf',
+    filesDirName: 'ΤΡΟΠ_1'
+  };
+  const entaxi = {
+    entaxiId: ctx.id,
+    subject: 'Γέφυρα',
+    initialAmount: '10.000,00',
+    entaxiPDFs: ['απόφαση.pdf'],
+    modifications: [fresh]
+  };
+  const { result, mail } = await deliver(ctx, entaxi, { modification: fresh, recordedBy: maria, changeText: '   ' });
+  assert.equal(result.success, false);
+  assert.match(result.error, /τι αλλάζει/);
+  assert.equal(mail, undefined);
 });
 
 test('αποστολή της ένταξης δεν παίρνει μαζί της αρχεία τροποποιήσεων', async () => {

@@ -99,7 +99,11 @@ function buildEntaxiMailHtml({ appName, senderName, rows, missingDecision, missi
 </body></html>`;
 }
 
-function buildModificationMailHtml({ appName, senderName, rows, modificationRows, missingDecision, missingModification, missingNames }) {
+function htmlLines(value) {
+  return escapeHtml(value).replace(/\r\n/g, '\n').replace(/\n/g, '<br>');
+}
+
+function buildModificationMailHtml({ appName, senderName, rows, modificationRows, missingDecision, missingModification, missingNames, changeText }) {
   const name = escapeHtml(appName || 'ergoHub');
   const logoPath = emailService.buildLogoAttachment();
   const logo = logoPath
@@ -144,8 +148,13 @@ function buildModificationMailHtml({ appName, senderName, rows, modificationRows
           </tr></table>
         </td></tr>
         <tr><td style="padding:26px;">
-          <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#64748b;">Καταχωρίστηκε τροποποίηση σε ένταξη. Παρακάτω είναι η αρχική ένταξη και η τροποποίηση που μόλις γράφτηκε.</p>
-          <h1 style="margin:0 0 8px;font-size:22px;line-height:1.35;color:#0f172a;">Τροποποίηση ένταξης</h1>
+          <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#64748b;">Καταχωρίστηκε τροποποίηση σε ένταξη.</p>
+          <h1 style="margin:0 0 14px;font-size:22px;line-height:1.35;color:#0f172a;">Τι αλλάζει</h1>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2ff;border-radius:14px;border-left:4px solid #4f46e5;margin:0 0 16px;">
+            <tr><td style="padding:16px 18px;">
+              <p style="margin:0;font-size:16px;line-height:1.55;color:#0f172a;">${htmlLines(changeText)}</p>
+            </td></tr>
+          </table>
           <p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#312e81;">Την τροποποίηση κατέγραψε <strong>${escapeHtml(senderName || 'χρήστης της εφαρμογής')}</strong>.</p>
           ${box('Η ΕΝΤΑΞΗ', rows, decisionNote)}
           ${box('Η ΤΡΟΠΟΠΟΙΗΣΗ', modificationRows, modificationNote)}
@@ -246,9 +255,14 @@ async function sendEntaxiMail({
   recipient,
   setAsDefault,
   actor,
-  modification
+  modification,
+  changeText
 }) {
   const replyLabel = modification ? 'την τροποποίηση' : 'την ένταξη';
+  const excerpt = String(changeText || '').trim().slice(0, 6000);
+  if (modification && !excerpt) {
+    return { success: false, error: 'Γράψτε τι αλλάζει σε αυτή την τροποποίηση.' };
+  }
   const reply = core.evaluateReplyTarget(recordedBy, replyLabel);
   if (!reply.ok) return { success: false, error: reply.error };
   const to = core.evaluateRecipient({ ...recipient, users });
@@ -279,7 +293,8 @@ async function sendEntaxiMail({
       modificationRows: core.modificationRows(modification, modificationAmountLabels(entaxi, modification)),
       missingDecision: files.found.length === 0,
       missingModification: !modFile || !modFile.found,
-      missingNames: files.missing
+      missingNames: files.missing,
+      changeText: excerpt
     })
     : buildEntaxiMailHtml({
       appName,

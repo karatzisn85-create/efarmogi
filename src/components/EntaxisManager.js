@@ -2130,7 +2130,8 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
                 kind: mailIntent.kind,
                 username: mailIntent.username,
                 email: mailIntent.email
-              }
+              },
+              changeText: mailIntent.changeText
             });
             if (!sent?.success) {
               showToast(`Η τροποποίηση αποθηκεύτηκε. Το email δεν έφυγε: ${sent?.error || 'άγνωστο σφάλμα'}`, 'warning');

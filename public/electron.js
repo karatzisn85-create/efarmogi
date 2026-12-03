@@ -7295,7 +7295,8 @@ ipcMain.handle('send-entaxi-mail', async (_event, payload = {}) => {
       recipient: payload.recipient || {},
       setAsDefault: !!payload.setAsDefault,
       actor,
-      modification
+      modification,
+      changeText: payload.changeText
     });
     return result;
   } catch (error) {
@@ -7650,7 +7651,8 @@ ipcMain.handle('select-file', async (event, title = 'Επιλογή Αρχείο
       // Copy files to temp directory and return temp paths - ASYNC
       const files = await Promise.all(result.filePaths.map(async (filePath) => {
         const fileName = path.basename(filePath);
-        const tempFilePath = path.join(tempDir, fileName);
+        const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const tempFilePath = path.join(tempDir, `${stamp}-${fileName}`);
         await fs.promises.copyFile(filePath, tempFilePath);
         
         return {
@@ -9609,6 +9611,7 @@ ipcMain.handle('delete-prosklisi-files', async (_event, prosklisiId, fileNames) 
 // Open file (generic handler for all document files - PDF, Word, etc.)
 ipcMain.handle('open-pdf-file', async (event, filePath) => {
   try {
+    if (isE2EProcess()) return { success: true };
     console.log('🔍 open-pdf-file called with path:', filePath);
     
     // If file doesn't exist at exact path, try to find it

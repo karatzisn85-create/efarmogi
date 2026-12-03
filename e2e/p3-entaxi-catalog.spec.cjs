@@ -231,6 +231,12 @@ test('P3-27 η τροποποίηση στέλνεται μαζί με την α
   await window.getByTestId('ent-mail-kind-email').click();
   await window.getByTestId('ent-mail-email').fill('tropopoiisi@example.com');
   await window.getByTestId('ent-mod-save').click();
+  const changeModal = window.getByTestId('ent-mod-change-modal');
+  await expect(changeModal).toBeVisible();
+  await expect(changeModal.getByTestId('ent-mod-change-send')).toBeDisabled();
+  await changeModal.getByTestId('ent-mod-change-view').click();
+  await changeModal.getByTestId('ent-mod-change-text').fill('Αυξάνεται ο προϋπολογισμός της γέφυρας κατά είκοσι χιλιάδες ευρώ.');
+  await changeModal.getByTestId('ent-mod-change-send').click();
   await expect(window.getByRole('heading', { name: 'Νέα τροποποίηση ένταξης' })).toHaveCount(0, { timeout: 30000 });
   const out = await window.evaluate(async () => window.electronAPI.invoke('e2e-mail-outbox'));
   const mail = (out.messages || []).find((row) => String(row.to).includes('tropopoiisi@example.com'));
@@ -239,6 +245,7 @@ test('P3-27 η τροποποίηση στέλνεται μαζί με την α
   expect(mail.subject).toContain('Τροποποίηση ένταξης');
   expect(mail.html).toContain('Η ΕΝΤΑΞΗ');
   expect(mail.html).toContain('Η ΤΡΟΠΟΠΟΙΗΣΗ');
+  expect(mail.html).toContain('Αυξάνεται ο προϋπολογισμός της γέφυρας κατά είκοσι χιλιάδες ευρώ.');
   expect(mail.html).not.toContain('Αύξηση για τη γέφυρα');
 });
 
