@@ -684,6 +684,14 @@ function EntaxiDetailModal({
 
   const handleSendMail = async (choice) => {
     if (!entaxi?.entaxiId || mailBusy) return;
+    if (choice?.invalidPending) {
+      showToast('Το email που γράψατε δεν είναι έγκυρο. Διορθώστε το ή σβήστε το.', 'warning');
+      return;
+    }
+    if (!(choice?.usernames || []).length && !(choice?.emails || []).length) {
+      showToast('Διαλέξτε τουλάχιστον έναν παραλήπτη πριν την αποστολή.', 'warning');
+      return;
+    }
     setMailBusy(true);
     try {
       showToast('Ετοιμάζεται η αναφορά και το email. Περίμενε λίγο.', 'info');
@@ -710,9 +718,8 @@ function EntaxiDetailModal({
         reportBase64: bytesToBase64(report.buffer),
         setAsDefault: !!choice?.setAsDefault,
         recipient: {
-          kind: choice?.kind,
-          username: choice?.username,
-          email: choice?.email
+          usernames: choice?.usernames || [],
+          emails: choice?.emails || []
         }
       });
       if (!sent?.success) {

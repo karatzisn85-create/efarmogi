@@ -11,7 +11,7 @@ import {
 import { parseGreekAmountString } from '../utils/khmdhsFields';
 import { useToast } from './ToastProvider';
 import EntaxiDiavgeiaSection from './EntaxiDiavgeiaSection';
-import EntaxiMailPanel from './EntaxiMailPanel';
+import EntaxiMailPanel, { mailRecipientsFromChoice } from './EntaxiMailPanel';
 import { buildEntaxiDiavgeiaRegistryEntry } from '../utils/entaxiDiavgeiaRegistry';
 import { mergeDiavgeiaFormFields } from '../utils/entaxiDiavgeiaFetch';
 import {
@@ -526,17 +526,19 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
 
       const mailIntent = !isEditMode && mailChoice && mailChoice.sendNow ? mailChoice : null;
       if (mailIntent) {
-        const typedEmail = String(mailIntent.email || '').trim().toLowerCase();
-        const emailReady = mailIntent.kind === 'email'
-          && typedEmail.indexOf('@') > 0
-          && typedEmail.indexOf(' ') === -1
-          && typedEmail.length <= 180;
-        const userReady = mailIntent.kind !== 'email' && String(mailIntent.username || '').trim();
-        if (!emailReady && !userReady) {
-          showToast('Διαλέξτε παραλήπτη πριν την αποστολή.', 'warning');
+        const picked = mailRecipientsFromChoice(mailIntent);
+        if (picked.invalidPending) {
+          showToast('Το email που γράψατε δεν είναι έγκυρο. Διορθώστε το ή σβήστε το.', 'warning');
           return;
         }
-        pendingSendRef.current = { modificationData, mailIntent };
+        if (!picked.usernames.length && !picked.emails.length) {
+          showToast('Διαλέξτε τουλάχιστον έναν παραλήπτη πριν την αποστολή.', 'warning');
+          return;
+        }
+        pendingSendRef.current = {
+          modificationData,
+          mailIntent: { ...mailIntent, usernames: picked.usernames, emails: picked.emails }
+        };
         setExcerpt('');
         setAskChange(true);
         return;
@@ -773,9 +775,9 @@ function ModificationForm({ isOpen, suspended = false, onClose, onSave, entaxi, 
               variant="form"
               onChange={setMailChoice}
               title="Αποστολή τροποποίησης"
-              hint="Προαιρετικά. Φεύγουν η αρχική ένταξη, αυτή η τροποποίηση και η πλήρης αναφορά. Η απάντηση πηγαίνει στο email όποιου κατέγραψε την τροποποίηση."
+              hint="Προαιρετικά. Φεύγουν η αρχική ένταξη, αυτή η τροποποίηση και η πλήρης αναφορά. Μπορείς να τις στείλεις σε πολλούς χρήστες και σε άλλα email μαζί. Η απάντηση πηγαίνει στο email όποιου κατέγραψε την τροποποίηση."
               sendLabel="Να σταλεί αυτή η τροποποίηση μόλις αποθηκευτεί"
-              savedNotice="Ο προεπιλεγμένος παραλήπτης αποθηκεύτηκε για τις επόμενες."
+              savedNotice="Οι παραλήπτες αποθηκεύτηκαν για τις επόμενες."
             />
           ) : null}
 

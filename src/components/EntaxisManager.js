@@ -2063,9 +2063,8 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
             reportBase64: bytesToBase64(report.buffer),
             setAsDefault: !!mailIntent.setAsDefault,
             recipient: {
-              kind: mailIntent.kind,
-              username: mailIntent.username,
-              email: mailIntent.email
+              usernames: mailIntent.usernames || [],
+              emails: mailIntent.emails || []
             }
           });
           if (!sent?.success) {
@@ -2127,9 +2126,8 @@ function EntaxisManager({ isOpen, keepAlive = false, onClose, onMinimize = null,
               reportBase64: bytesToBase64(report.buffer),
               setAsDefault: !!mailIntent.setAsDefault,
               recipient: {
-                kind: mailIntent.kind,
-                username: mailIntent.username,
-                email: mailIntent.email
+                usernames: mailIntent.usernames || [],
+                emails: mailIntent.emails || []
               },
               changeText: mailIntent.changeText
             });

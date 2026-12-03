@@ -24,25 +24,6 @@ const Hint = styled.p`
   line-height: 1.45;
 `;
 
-const Row = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-bottom: 0.65rem;
-`;
-
-const Choice = styled.button`
-  border: 1px solid ${(p) => (p.$on ? '#4f46e5' : '#c7d2fe')};
-  background: ${(p) => (p.$on ? '#4f46e5' : '#fff')};
-  color: ${(p) => (p.$on ? '#fff' : '#312e81')};
-  border-radius: 999px;
-  padding: 0.35rem 0.75rem;
-  font-family: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-`;
-
 const Field = styled.input`
   width: 100%;
   box-sizing: border-box;
@@ -54,16 +35,87 @@ const Field = styled.input`
   margin-bottom: 0.65rem;
 `;
 
-const Select = styled.select`
-  width: 100%;
-  box-sizing: border-box;
-  border: 1px solid #c7d2fe;
+const Label = styled.div`
+  margin: 0.15rem 0 0.35rem;
+  color: #312e81;
+  font-size: 0.78rem;
+  font-weight: 800;
+`;
+
+const UserList = styled.div`
+  max-height: 168px;
+  overflow: auto;
+  border: 1px solid #e0e7ff;
   border-radius: 10px;
-  padding: 0.55rem 0.7rem;
+  background: #fff;
+  margin-bottom: 0.7rem;
+`;
+
+const UserRow = styled.label`
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding: 0.42rem 0.7rem;
+  border-bottom: 1px solid #eef2ff;
+  font-size: 0.84rem;
+  color: #1e1b4b;
+  cursor: pointer;
+  &:last-child { border-bottom: none; }
+  &[data-disabled='true'] {
+    color: #94a3b8;
+    cursor: default;
+  }
+`;
+
+const AddRow = styled.div`
+  display: flex;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+`;
+
+const AddButton = styled.button`
+  border: none;
+  border-radius: 10px;
+  padding: 0.55rem 0.8rem;
+  background: #4f46e5;
+  color: #fff;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  &:disabled { opacity: 0.5; cursor: default; }
+`;
+
+const Chips = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+`;
+
+const Chip = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  background: #eef2ff;
+  color: #312e81;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 0.18rem 0.45rem 0.18rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+`;
+
+const ChipX = styled.button`
+  border: none;
+  background: transparent;
+  color: #4338ca;
   font-family: inherit;
   font-size: 0.9rem;
-  margin-bottom: 0.65rem;
-  background: #fff;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.15rem;
 `;
 
 const Check = styled.label`
@@ -118,6 +170,21 @@ const Log = styled.p`
   line-height: 1.4;
 `;
 
+function addressReady(value) {
+  const email = String(value || '').trim().toLowerCase();
+  return email.indexOf('@') > 0 && email.indexOf(' ') === -1 && email.length <= 180;
+}
+
+export function mailRecipientsFromChoice(choice) {
+  const usernames = Array.isArray(choice?.usernames) ? choice.usernames.filter(Boolean) : [];
+  const emails = Array.isArray(choice?.emails) ? choice.emails.filter(Boolean) : [];
+  const pending = String(choice?.pendingEmail || '').trim().toLowerCase();
+  if (!pending) return { usernames, emails, invalidPending: false };
+  if (!addressReady(pending)) return { usernames, emails, invalidPending: true };
+  if (!emails.includes(pending)) emails.push(pending);
+  return { usernames, emails, invalidPending: false };
+}
+
 function formatWhen(iso) {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
@@ -131,13 +198,13 @@ function EntaxiMailPanel({
   onSend,
   busy = false,
   title = 'Αποστολή ένταξης',
-  hint = 'Προαιρετικά. Ένας παραλήπτης: χρήστης της εφαρμογής ή ένα email που γράφετε τώρα. Η απάντησή του πηγαίνει στο email όποιου κατέγραψε την ένταξη.',
+  hint = 'Προαιρετικά. Διάλεξε όσους χρήστες θέλεις και γράψε και άλλα email, στην ίδια αποστολή. Η απάντηση πηγαίνει στο email όποιου κατέγραψε την ένταξη.',
   sendLabel = 'Να σταλεί αυτή η ένταξη μόλις αποθηκευτεί',
-  savedNotice = 'Ο προεπιλεγμένος παραλήπτης αποθηκεύτηκε για τις επόμενες εντάξεις.'
+  savedNotice = 'Οι παραλήπτες αποθηκεύτηκαν για τις επόμενες εντάξεις.'
 }) {
-  const [kind, setKind] = useState('user');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
+  const [usernames, setUsernames] = useState([]);
+  const [emails, setEmails] = useState([]);
+  const [draft, setDraft] = useState('');
   const [sendNow, setSendNow] = useState(false);
   const [setAsDefault, setSetAsDefault] = useState(false);
   const [users, setUsers] = useState([]);
@@ -159,26 +226,61 @@ function EntaxiMailPanel({
       if (edited.current) return;
       const choice = result.defaultChoice || {};
       if (choice.problem) setProblem(choice.problem);
-      else if (choice.kind === 'email' && choice.email) {
-        setKind('email');
-        setEmail(choice.email);
-      } else if (choice.kind === 'user' && choice.username) {
-        setKind('user');
-        setUsername(choice.username);
-      }
+      const nextUsers = Array.isArray(choice.usernames)
+        ? choice.usernames
+        : (choice.username ? [choice.username] : []);
+      const nextEmails = Array.isArray(choice.emails)
+        ? choice.emails
+        : (choice.kind === 'email' && choice.email ? [choice.email] : []);
+      setUsernames(nextUsers);
+      setEmails(nextEmails);
     }).catch(() => {});
     return () => { alive = false; };
   }, []);
 
   useEffect(() => {
     if (typeof onChange === 'function') {
-      onChange({ sendNow, kind, username, email, setAsDefault });
+      onChange({ sendNow, usernames, emails, pendingEmail: draft, setAsDefault });
     }
-  }, [sendNow, kind, username, email, setAsDefault, onChange]);
+  }, [sendNow, usernames, emails, draft, setAsDefault, onChange]);
+
+  const toggleUser = (username) => {
+    touch();
+    setUsernames((prev) => {
+      if (prev.includes(username)) return prev.filter((item) => item !== username);
+      if (prev.length + emails.length >= 30) {
+        setProblem('Μέχρι 30 παραλήπτες σε μία αποστολή.');
+        return prev;
+      }
+      return prev.concat(username);
+    });
+  };
+
+  const addDraft = () => {
+    const parts = String(draft || '').split(/[\s,;]+/).map((item) => item.trim().toLowerCase()).filter(Boolean);
+    if (!parts.length) return;
+    const bad = parts.filter((item) => item.indexOf('@') <= 0 || item.indexOf(' ') !== -1 || item.length > 180);
+    const good = parts.filter((item) => bad.indexOf(item) === -1);
+    touch();
+    setEmails((prev) => {
+      const seen = new Set(prev);
+      good.forEach((item) => {
+        if (usernames.length + seen.size >= 30) return;
+        seen.add(item);
+      });
+      return Array.from(seen);
+    });
+    setDraft('');
+    if (usernames.length + emails.length + good.length > 30) {
+      setProblem('Μέχρι 30 παραλήπτες σε μία αποστολή.');
+    } else {
+      setProblem(bad.length ? `Δεν προστέθηκε: ${bad.join(', ')}.` : '');
+    }
+  };
 
   const saveDefaultOnly = async () => {
     setNotice('');
-    const result = await ipcRenderer.invoke('save-entaxi-mail-default', { kind, username, email });
+    const result = await ipcRenderer.invoke('save-entaxi-mail-default', { usernames, emails });
     if (!result?.success) {
       setProblem(result?.error || 'Η προεπιλογή δεν αποθηκεύτηκε.');
       return;
@@ -202,32 +304,52 @@ function EntaxiMailPanel({
           {sendLabel}
         </Check>
       ) : null}
-      <Row>
-        <Choice type="button" data-testid="ent-mail-kind-user" $on={kind === 'user'} onClick={() => { touch(); setKind('user'); }}>
-          Χρήστης
-        </Choice>
-        <Choice type="button" data-testid="ent-mail-kind-email" $on={kind === 'email'} onClick={() => { touch(); setKind('email'); }}>
-          Email
-        </Choice>
-      </Row>
-      {kind === 'user' ? (
-        <Select data-testid="ent-mail-user" value={username} onChange={(e) => { touch(); setUsername(e.target.value); }}>
-          <option value="">Επιλέξτε χρήστη</option>
-          {users.map((user) => (
-            <option key={user.username} value={user.username} disabled={!user.hasEmail}>
-              {user.fullName}{user.hasEmail ? '' : ' · χωρίς email'}
-            </option>
-          ))}
-        </Select>
-      ) : (
+      <Label>Χρήστες της εφαρμογής</Label>
+      <UserList>
+        {users.length ? users.map((user) => (
+          <UserRow key={user.username} data-disabled={user.hasEmail ? 'false' : 'true'}>
+            <input
+              type="checkbox"
+              data-testid={`ent-mail-user-${user.username}`}
+              checked={usernames.includes(user.username)}
+              disabled={!user.hasEmail}
+              onChange={() => toggleUser(user.username)}
+            />
+            <span>{user.fullName}{user.hasEmail ? '' : ' · χωρίς email'}</span>
+          </UserRow>
+        )) : <UserRow>Δεν υπάρχουν χρήστες.</UserRow>}
+      </UserList>
+      <Label>Άλλα email</Label>
+      <AddRow>
         <Field
           data-testid="ent-mail-email"
-          type="email"
-          value={email}
+          type="text"
+          value={draft}
           placeholder="name@example.com"
-          onChange={(e) => { touch(); setEmail(e.target.value); }}
+          style={{ marginBottom: 0, flex: 1, minWidth: 0 }}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={addDraft}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            e.stopPropagation();
+            addDraft();
+          }}
         />
-      )}
+        <AddButton type="button" data-testid="ent-mail-email-add" onClick={addDraft} disabled={!draft.trim()}>
+          Προσθήκη
+        </AddButton>
+      </AddRow>
+      {emails.length ? (
+        <Chips>
+          {emails.map((item) => (
+            <Chip key={item} data-testid={`ent-mail-chip-${item}`}>
+              {item}
+              <ChipX type="button" aria-label={`Αφαίρεση ${item}`} onClick={() => { touch(); setEmails((prev) => prev.filter((row) => row !== item)); }}>×</ChipX>
+            </Chip>
+          ))}
+        </Chips>
+      ) : null}
       <Check>
         <input
           type="checkbox"
@@ -243,7 +365,10 @@ function EntaxiMailPanel({
       {problem ? <Warn>{problem}</Warn> : null}
       {notice ? <Log>{notice}</Log> : null}
       {variant === 'detail' ? (
-        <Send type="button" data-testid="ent-mail-send" disabled={busy} onClick={() => onSend && onSend({ kind, username, email, setAsDefault })}>
+        <Send type="button" data-testid="ent-mail-send" disabled={busy} onClick={() => {
+          const picked = mailRecipientsFromChoice({ usernames, emails, pendingEmail: draft });
+          if (onSend) onSend({ ...picked, setAsDefault });
+        }}>
           {busy ? 'Στέλνεται…' : 'Αποστολή'}
         </Send>
       ) : null}

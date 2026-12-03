@@ -22,7 +22,9 @@ function loadDefault(dataDir) {
     const filePath = defaultPath(dataDir);
     if (!fs.existsSync(filePath)) return null;
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    if (!parsed || (parsed.kind !== 'user' && parsed.kind !== 'email')) return null;
+    if (!parsed) return null;
+    if (Array.isArray(parsed.usernames) || Array.isArray(parsed.emails)) return parsed;
+    if (parsed.kind !== 'user' && parsed.kind !== 'email') return null;
     return parsed;
   } catch {
     return null;
@@ -265,7 +267,7 @@ async function sendEntaxiMail({
   }
   const reply = core.evaluateReplyTarget(recordedBy, replyLabel);
   if (!reply.ok) return { success: false, error: reply.error };
-  const to = core.evaluateRecipient({ ...recipient, users });
+  const to = core.evaluateRecipients({ ...recipient, users });
   if (!to.ok) return { success: false, error: to.error };
   if (!reportBuffer || !reportBuffer.length) {
     return { success: false, error: 'Δεν δημιουργήθηκε η αναφορά της ένταξης.' };
@@ -354,9 +356,8 @@ async function sendEntaxiMail({
   const mailDispatches = appendDispatch(entaxisDir, entaxi.entaxiId, entry);
   if (setAsDefault) {
     saveDefault(dataDir, {
-      kind: to.kind,
-      username: to.username || '',
-      email: to.kind === 'email' ? to.email : '',
+      usernames: to.usernames || [],
+      emails: to.emails || [],
       updatedAt: entry.at,
       updatedBy: entry.byUsername
     });

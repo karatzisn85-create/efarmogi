@@ -8,7 +8,7 @@ import { useToast } from './ToastProvider';
 import entaxiCatalog from '../../app/core/entaxiCatalog';
 import managedFiles from '../../app/core/managedFiles';
 import EntaxiDiavgeiaSection from './EntaxiDiavgeiaSection';
-import EntaxiMailPanel from './EntaxiMailPanel';
+import EntaxiMailPanel, { mailRecipientsFromChoice } from './EntaxiMailPanel';
 import { buildEntaxiDiavgeiaRegistryEntry } from '../utils/entaxiDiavgeiaRegistry';
 import { mergeDiavgeiaFormFields } from '../utils/entaxiDiavgeiaFetch';
 import { collectEntaxiApprovalFileNames, collectEntaxiDecisionFileNames, toExistingEntaxiFileObjects } from '../utils/entaxiFileObjects';
@@ -1275,7 +1275,20 @@ function EntaxisForm({
       };
 
       const mailIntent = !editingEntaxi && mailChoice && mailChoice.sendNow ? mailChoice : null;
-      await onSave(entaxiData, mailIntent);
+      let intentToSave = mailIntent;
+      if (mailIntent) {
+        const picked = mailRecipientsFromChoice(mailIntent);
+        if (picked.invalidPending) {
+          showToast('Το email που γράψατε δεν είναι έγκυρο. Διορθώστε το ή σβήστε το.', 'warning');
+          return;
+        }
+        if (!picked.usernames.length && !picked.emails.length) {
+          showToast('Διαλέξτε τουλάχιστον έναν παραλήπτη πριν την αποστολή.', 'warning');
+          return;
+        }
+        intentToSave = { ...mailIntent, usernames: picked.usernames, emails: picked.emails };
+      }
+      await onSave(entaxiData, intentToSave);
     } catch (error) {
       console.error('Error submitting form:', error);
     } finally {

@@ -8,6 +8,27 @@ const users = [
   { username: 'maria', fullName: 'Μαρία', email: '', active: true, approved: true }
 ];
 
+test('η ίδια αποστολή πάει σε χρήστες και σε άλλα email μαζί', () => {
+  const many = core.evaluateRecipients({
+    usernames: ['nikos', 'maria', 'nikos'],
+    emails: ['allo@example.com', 'nikos@dimos.gr', 'όχι'],
+    users
+  });
+  assert.equal(many.ok, false);
+  assert.match(many.error, /δεν έχει email/);
+  const ok = core.evaluateRecipients({
+    usernames: ['nikos'],
+    emails: ['Allo@Example.com', 'nikos@dimos.gr', 'allo@example.com'],
+    users
+  });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.recipients.map((row) => row.email), ['nikos@dimos.gr', 'allo@example.com']);
+  assert.equal(ok.usernames.length, 1);
+  assert.deepEqual(ok.emails, ['allo@example.com']);
+  const empty = core.evaluateRecipients({ usernames: [], emails: [], users });
+  assert.match(empty.error, /τουλάχιστον έναν/);
+});
+
 test('παραλήπτης είναι είτε χρήστης με email είτε διεύθυνση', () => {
   const user = core.evaluateRecipient({ kind: 'user', username: 'nikos', users });
   assert.equal(user.ok, true);

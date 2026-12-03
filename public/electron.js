@@ -7232,7 +7232,9 @@ ipcMain.handle('get-entaxi-mail-setup', async () => {
 ipcMain.handle('save-entaxi-mail-default', async (_event, payload = {}) => {
   const actor = entaxiMailActor();
   if (!actor) return { success: false, error: 'Δεν έχετε δικαίωμα' };
-  const choice = entaxiMailCore.evaluateRecipient({
+  const choice = entaxiMailCore.evaluateRecipients({
+    usernames: payload.usernames,
+    emails: payload.emails,
     kind: payload.kind,
     username: payload.username,
     email: payload.email,
@@ -7240,9 +7242,8 @@ ipcMain.handle('save-entaxi-mail-default', async (_event, payload = {}) => {
   });
   if (!choice.ok) return { success: false, error: choice.error };
   entaxiMailSend.saveDefault(dataDir, {
-    kind: choice.kind,
-    username: choice.username || '',
-    email: choice.kind === 'email' ? choice.email : '',
+    usernames: choice.usernames || [],
+    emails: choice.emails || [],
     updatedAt: new Date().toISOString(),
     updatedBy: actor.username
   });

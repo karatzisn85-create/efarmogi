@@ -200,8 +200,8 @@ test('P3-26 η ένταξη στέλνεται προαιρετικά και η 
   const detail = window.getByTestId('ent-detail-modal');
   await expect(detail).toBeVisible();
   await detail.getByTestId('ent-detail-mail').click();
-  await detail.getByTestId('ent-mail-kind-email').click();
   await detail.getByTestId('ent-mail-email').fill('paralavwn@example.com');
+  await detail.getByTestId('ent-mail-email-add').click();
   await detail.getByTestId('ent-mail-send').click();
   await expect(detail.getByTestId('ent-mail-log')).toContainText('paralavwn@example.com', { timeout: 30000 });
   await detail.getByTestId('ent-detail-close').click();
@@ -228,8 +228,8 @@ test('P3-27 η τροποποίηση στέλνεται μαζί με την α
   await app.queueOpenFiles([path.join(sampleUpload, 'σχέδιο.pdf')]);
   await window.getByTestId('ent-mod-file').click();
   await window.getByTestId('ent-mail-send-now').check();
-  await window.getByTestId('ent-mail-kind-email').click();
-  await window.getByTestId('ent-mail-email').fill('tropopoiisi@example.com');
+  await window.getByTestId('ent-mail-email').fill('tropopoiisi@example.com, δεύτερος@example.com');
+  await window.getByTestId('ent-mail-email-add').click();
   await window.getByTestId('ent-mod-save').click();
   const changeModal = window.getByTestId('ent-mod-change-modal');
   await expect(changeModal).toBeVisible();
@@ -241,6 +241,7 @@ test('P3-27 η τροποποίηση στέλνεται μαζί με την α
   const out = await window.evaluate(async () => window.electronAPI.invoke('e2e-mail-outbox'));
   const mail = (out.messages || []).find((row) => String(row.to).includes('tropopoiisi@example.com'));
   expect(mail).toBeTruthy();
+  expect(String(mail.to)).toContain('δεύτερος@example.com');
   expect(mail.replyTo).toBe('ergohubapp@gmail.com');
   expect(mail.subject).toContain('Τροποποίηση ένταξης');
   expect(mail.html).toContain('Η ΕΝΤΑΞΗ');
