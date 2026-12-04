@@ -33,8 +33,9 @@ test('ο διαχειριστής βλέπει όλες, ο συμμετέχων
   assert.equal(pending.canSeePending(mine, engineer), true);
   assert.equal(pending.canSeePending(foreign, engineer), false);
   assert.equal(pending.canSeePending(mine, viewer), false);
-  assert.equal(pending.canCreatePending(viewer), false);
+  assert.equal(pending.canCreatePending(viewer), true);
   assert.equal(pending.canCreatePending(engineer), true);
+  assert.equal(pending.canCreatePending({ username: 'off', role: 'USER', active: false, approved: true }), false);
   assert.equal(pending.canManagePending(mine, engineer), false);
   assert.equal(pending.canManagePending(mine, admin), true);
 });

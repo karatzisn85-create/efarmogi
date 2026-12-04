@@ -57,8 +57,12 @@ test('απάντηση email μπαίνει μία φορά στη συνομι�
     emailMessageId: '<other@mail>'
   });
   assert.equal(stranger.success, false);
-  const guest = svc.createItem({ actingUsername: 'guest', payload: { title: 'Όχι' } });
-  assert.equal(guest.success, false);
+  const guest = svc.createItem({ actingUsername: 'guest', payload: { title: 'Δική μου' } });
+  assert.equal(guest.success, true);
+  const guestList = svc.listItems('guest');
+  assert.equal(guestList.canCreate, true);
+  assert.equal(guestList.items.some((item) => item.title === 'Δική μου'), true);
+  assert.equal(guestList.items.some((item) => item.title === 'Τηλεφώνημα'), false);
 });
 
 test('αλλαγή τίτλου δεν βγάζει συνάδελφο που έπαψε να είναι ενεργός', () => {

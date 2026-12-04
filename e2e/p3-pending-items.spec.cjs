@@ -41,7 +41,11 @@ test('P3-51 εκκρεμότητα μία γραμμή· ο άσχετος συ�
 
   await app.loginAsRole('USER');
   await openPending(window);
-  await expect(window.getByTestId('pending-create')).toHaveCount(0);
+  await expect(window.getByText('Τηλεφώνημα δημάρχου')).toHaveCount(0);
+  await window.getByTestId('pending-create').click();
+  await window.getByTestId('pending-title').fill('Υπενθύμιση χρήστη');
+  await window.getByTestId('pending-save').click();
+  await expect(window.getByTestId('pending-list').getByText('Υπενθύμιση χρήστη')).toBeVisible();
 });
 
 test('P3-53 στην εκκρεμότητα μπαίνει αρχείο από το μενού ειδών', async ({ app }) => {

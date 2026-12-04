@@ -27,8 +27,7 @@
   }
 
   function canCreatePending(user) {
-    if (!isActiveUser(user)) return false;
-    return String(user.role || '').toUpperCase() !== 'USER';
+    return isActiveUser(user);
   }
 
   function isParticipant(item, username) {
