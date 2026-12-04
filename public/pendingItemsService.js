@@ -9,6 +9,7 @@ const { safeWriteJSON } = require('./safeWrite');
 const { withServiceLock } = require('./fileLock');
 const { loadEmailConfig, isConfigured } = require('./taskAssignmentEmailService');
 const pendingCore = require('../app/core/pendingItems');
+const externalEmailCatalog = require('./externalEmailCatalog');
 
 const ROOT_NAME = 'ΕΚΚΡΕΜΟΤΗΤΕΣ';
 const FILES_SUBDIR = 'ARXEIA';
@@ -163,6 +164,10 @@ function createPendingItemsService(deps) {
         item.participants = [];
         changed = true;
       }
+      if (!Array.isArray(item.externalRecipients)) {
+        item.externalRecipients = [];
+        changed = true;
+      }
       if (!Array.isArray(item.comments)) {
         item.comments = [];
         changed = true;
@@ -220,8 +225,14 @@ function createPendingItemsService(deps) {
       uploadedBy: file.uploadedBy,
       uploadedAt: file.uploadedAt,
       commentId: file.commentId || null,
-      size: file.size || 0
+      size: file.size || 0,
+      mailReceipt: publicMailReceipt(file.mailReceipt)
     };
+  }
+
+  function publicMailReceipt(receipt) {
+    if (!receipt || !['delivered', 'partial', 'failed'].includes(receipt.status)) return null;
+    return { status: receipt.status, at: receipt.at || null };
   }
 
   function sanitizeItem(item, users) {
@@ -236,6 +247,10 @@ function createPendingItemsService(deps) {
       updatedAt: item.updatedAt,
       participants: item.participants || [],
       participantNames: (item.participants || []).map((u) => displayName(users, u)),
+      externalRecipients: (item.externalRecipients || []).map((row) => ({
+        name: row && (row.name || row.email) || '',
+        email: row && row.email || ''
+      })).filter((row) => row.email),
       dueDate: item.dueDate || null,
       status: item.status === 'done' ? 'done' : 'open',
       completedAt: item.completedAt || null,
@@ -243,14 +258,16 @@ function createPendingItemsService(deps) {
       comments: (item.comments || []).map((c) => ({
         id: c.id,
         author: c.author,
-        authorName: displayName(users, c.author),
+        authorName: (findUser(users, c.author) && displayName(users, c.author)) || c.authorName || displayName(users, c.author),
         text: c.text || '',
         createdAt: c.createdAt,
         via: c.via === 'email' ? 'email' : 'app',
+        mailReceipt: publicMailReceipt(c.mailReceipt),
         files: (c.files || []).map(sanitizeFile).filter(Boolean)
       })),
       files: (item.files || []).map(sanitizeFile).filter(Boolean),
-      emailNotifications: !!item.emailNotifications
+      emailNotifications: !!item.emailNotifications,
+      openingMail: publicMailReceipt(item.openingMail)
     };
   }
 
@@ -281,6 +298,41 @@ function createPendingItemsService(deps) {
       out.push(user.username);
     });
     return out;
+  }
+
+  function normalizeExternalRecipients(rawList, retain) {
+    const listed = externalEmailCatalog.listContacts(dataDir);
+    const requested = Array.isArray(rawList) ? rawList : [];
+    const kept = new Map();
+    (retain || []).forEach((row) => {
+      const email = String(row && row.email || '').trim().toLowerCase();
+      if (!email) return;
+      kept.set(email, { name: String(row.name || '').trim() || email, email });
+    });
+    if (!listed.success) {
+      const asksForNew = requested.some((raw) => {
+        const email = String(raw && raw.email || '').trim().toLowerCase();
+        return email && !kept.has(email);
+      });
+      if (asksForNew) return { error: listed.error || 'Ο κατάλογος δεν διαβάζεται' };
+    }
+    const byEmail = new Map();
+    (listed.contacts || []).forEach((row) => {
+      const email = String(row && row.email || '').trim().toLowerCase();
+      if (!email) return;
+      byEmail.set(email, { name: String(row.name || '').trim() || email, email });
+    });
+    const seen = new Set();
+    const recipients = [];
+    for (const raw of requested) {
+      const email = String(raw && raw.email || '').trim().toLowerCase();
+      if (!email || seen.has(email)) continue;
+      const known = byEmail.get(email) || kept.get(email);
+      if (!known) return { error: 'Κάποιος από τον εξωτερικό κατάλογο δεν μπορεί να λάβει email.' };
+      seen.add(email);
+      recipients.push({ name: known.name, email: known.email });
+    }
+    return { recipients };
   }
 
   function listItems(actingUsername) {
@@ -324,6 +376,7 @@ function createPendingItemsService(deps) {
         username: u.username,
         fullName: u.fullName || u.username,
         role: u.role,
+        email: u.email ? String(u.email).trim() : '',
         hasEmail: !!(u.email && String(u.email).includes('@'))
       }))
       .sort((a, b) => String(a.fullName).localeCompare(String(b.fullName), 'el'));
@@ -351,8 +404,12 @@ function createPendingItemsService(deps) {
     const due = normalizeDueDate(payload && payload.dueDate);
     if (due && due.error) return { success: false, error: due.error };
     const participants = normalizeParticipants(payload && payload.participants, actingUsername);
+    const external = normalizeExternalRecipients(payload && payload.externalRecipients, []);
+    if (external.error) return { success: false, error: external.error };
     const now = new Date().toISOString();
-    const wantEmail = !!(payload && payload.emailNotifications) && participants.length > 0 && systemEmailOn();
+    const wantEmail = !!(payload && payload.emailNotifications)
+      && (participants.length > 0 || external.recipients.length > 0)
+      && systemEmailOn();
     const item = {
       id: uuidv4(),
       title,
@@ -361,6 +418,7 @@ function createPendingItemsService(deps) {
       createdAt: now,
       updatedAt: now,
       participants,
+      externalRecipients: external.recipients,
       dueDate: due || null,
       status: 'open',
       completedAt: null,
@@ -409,8 +467,15 @@ function createPendingItemsService(deps) {
       ? normalizeParticipants(payload.participants, gate.item.createdBy, gate.item.participants)
       : (gate.item.participants || []);
     const added = participants.filter((p) => !previous.has(String(p).toLowerCase()));
+    const previousExternal = new Set((gate.item.externalRecipients || []).map((row) => String(row && row.email || '').toLowerCase()));
+    const externalInput = payload && payload.externalRecipients != null
+      ? payload.externalRecipients
+      : (gate.item.externalRecipients || []);
+    const external = normalizeExternalRecipients(externalInput, gate.item.externalRecipients || []);
+    if (external.error) return { success: false, error: external.error };
+    const addedExternal = external.recipients.filter((row) => !previousExternal.has(row.email));
     const emailFlag = payload && payload.emailNotifications != null
-      ? !!payload.emailNotifications && participants.length > 0 && systemEmailOn()
+      ? !!payload.emailNotifications && (participants.length > 0 || external.recipients.length > 0) && systemEmailOn()
       : !!gate.item.emailNotifications;
     const updated = {
       ...gate.item,
@@ -418,6 +483,7 @@ function createPendingItemsService(deps) {
       note,
       dueDate: due || null,
       participants,
+      externalRecipients: external.recipients,
       emailNotifications: emailFlag,
       updatedAt: new Date().toISOString()
     };
@@ -426,7 +492,12 @@ function createPendingItemsService(deps) {
     } catch (err) {
       return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
     }
-    return { success: true, item: sanitizeItem(updated, loadUsers()), addedParticipants: added };
+    return {
+      success: true,
+      item: sanitizeItem(updated, loadUsers()),
+      addedParticipants: added,
+      addedExternal
+    };
   }
 
   function setStatus({ actingUsername, itemId, status }) {
@@ -499,7 +570,7 @@ function createPendingItemsService(deps) {
     } catch (err) {
       return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
     }
-    return { success: true, item: sanitizeItem(updated, loadUsers()) };
+    return { success: true, item: sanitizeItem(updated, loadUsers()), commentId: comment.id };
   }
 
   function copyIncomingFiles(itemId, fileObjects, uploadedBy, commentId) {
@@ -531,17 +602,25 @@ function createPendingItemsService(deps) {
         failed.push(safeName);
         return;
       }
-      fs.copyFileSync(sourcePath, destPath);
-      const stat = fs.statSync(destPath);
-      saved.push({
-        id: uuidv4(),
-        name: destName,
-        path: destPath,
-        uploadedBy,
-        uploadedAt: new Date().toISOString(),
-        commentId: commentId || null,
-        size: stat.size
-      });
+      try {
+        fs.copyFileSync(sourcePath, destPath);
+        const stat = fs.statSync(destPath);
+        if (!stat.isFile()) throw new Error('όχι αρχείο');
+        saved.push({
+          id: uuidv4(),
+          name: destName,
+          path: destPath,
+          uploadedBy,
+          uploadedAt: new Date().toISOString(),
+          commentId: commentId || null,
+          size: stat.size
+        });
+      } catch {
+        failed.push(safeName);
+        try {
+          if (fs.existsSync(destPath) && fs.statSync(destPath).isFile()) fs.unlinkSync(destPath);
+        } catch { /* το χαλασμένο αντίγραφο δεν εμποδίζει τα υπόλοιπα */ }
+      }
     });
     return { saved, failed };
   }
@@ -614,7 +693,7 @@ function createPendingItemsService(deps) {
     } catch { /* ignore */ }
   }
 
-  function appendEmailReply({ token, referencedIds, authorUsername, text, newFiles, emailMessageId }) {
+  function appendEmailReply({ token, referencedIds, authorUsername, replyEmail, text, newFiles, emailMessageId }) {
     const item = findForInbound({ token, referencedIds });
     if (!item) return { success: false, error: 'Δεν βρέθηκε εκκρεμότητα' };
     if (emailMessageId && (item.comments || []).some((c) => c.emailMessageId && c.emailMessageId === emailMessageId)) {
@@ -622,18 +701,30 @@ function createPendingItemsService(deps) {
     }
     const users = loadUsers();
     const author = findUser(users, authorUsername);
-    if (!author) return { success: false, error: 'Άγνωστος αποστολέας' };
-    const involved = pendingCore.sameUser(item.createdBy, author.username)
-      || (item.participants || []).some((p) => pendingCore.sameUser(p, author.username));
-    if (!involved) return { success: false, error: 'Ο αποστολέας δεν συμμετέχει' };
+    const involved = !!(author && (
+      pendingCore.sameUser(item.createdBy, author.username)
+      || (item.participants || []).some((p) => pendingCore.sameUser(p, author.username))
+    ));
+    const from = String(replyEmail || '').trim().toLowerCase();
+    const externalRow = from
+      ? (item.externalRecipients || []).find((row) => String(row && row.email || '').trim().toLowerCase() === from)
+      : null;
+    if (!involved && !externalRow) {
+      return { success: false, error: author ? 'Ο αποστολέας δεν συμμετέχει' : 'Άγνωστος αποστολέας' };
+    }
+    const authorKey = involved ? author.username : externalRow.email;
+    const authorName = involved
+      ? (author.fullName || author.username)
+      : (externalRow.name || externalRow.email);
     const commentId = uuidv4();
-    const copied = copyIncomingFiles(item.id, newFiles, author.username, commentId);
+    const copied = copyIncomingFiles(item.id, newFiles, authorKey, commentId);
     const body = String(text || '').trim() || (copied.saved.length ? 'Έστειλε αρχείο με email.' : '');
     if (!body && !copied.saved.length) return { success: false, error: 'Κενή απάντηση' };
     const now = new Date().toISOString();
     const comment = {
       id: commentId,
-      author: author.username,
+      author: authorKey,
+      authorName,
       text: body,
       createdAt: now,
       via: 'email',
@@ -651,7 +742,40 @@ function createPendingItemsService(deps) {
     } catch (err) {
       return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
     }
-    return { success: true, item: updated, authorName: author.fullName || author.username };
+    return { success: true, item: updated, authorName, commentId };
+  }
+
+  function recordMailReceipt({ itemId, kind, commentId, fileIds, receipt }) {
+    if (!receipt || !receipt.status) return;
+    try {
+      withServiceLock(getWriteLockPath(), () => {
+        const item = readItem(itemId);
+        if (!item) return;
+        const stamp = { status: receipt.status, at: receipt.at || new Date().toISOString() };
+        let changed = false;
+        if (kind === 'created' && !item.openingMail) {
+          item.openingMail = stamp;
+          changed = true;
+        }
+        if (commentId) {
+          const comment = (item.comments || []).find((row) => row && row.id === commentId);
+          if (comment && !comment.mailReceipt) {
+            comment.mailReceipt = stamp;
+            changed = true;
+          }
+        }
+        const ids = new Set((fileIds || []).filter(Boolean));
+        if (kind !== 'created' && ids.size) {
+          (item.files || []).forEach((file) => {
+            if (file && ids.has(file.id) && !file.mailReceipt) {
+              file.mailReceipt = stamp;
+              changed = true;
+            }
+          });
+        }
+        if (changed) writeItem(item);
+      });
+    } catch { /* το μήνυμα έχει ήδη σωθεί */ }
   }
 
   function allowedReplyEmails(item) {
@@ -661,6 +785,10 @@ function createPendingItemsService(deps) {
     names.forEach((username) => {
       const user = findUser(users, username);
       const email = user && user.email ? String(user.email).trim() : '';
+      if (email.includes('@')) emails.push(email);
+    });
+    (item && item.externalRecipients || []).forEach((row) => {
+      const email = String(row && row.email || '').trim();
       if (email.includes('@')) emails.push(email);
     });
     return emails;
@@ -680,6 +808,7 @@ function createPendingItemsService(deps) {
     resolveFile,
     findForInbound,
     recordOutboundMessageIds,
+    recordMailReceipt,
     appendEmailReply,
     allowedReplyEmails,
     readItem,

@@ -101,6 +101,26 @@ const PeopleList = styled.div`
   padding: 0.35rem 0.55rem 0.8rem;
 `;
 
+const GroupTitle = styled.div`
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0.45rem 0.15rem 0.2rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 8px;
+  background: #eef2ff;
+  color: #312e81;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+`;
+
+const GroupEmpty = styled.div`
+  padding: 0.35rem 0.7rem 0.55rem;
+  color: #94a3b8;
+  font-size: 0.8rem;
+`;
+
 const Person = styled.label`
   display: flex;
   gap: 0.65rem;
@@ -248,9 +268,11 @@ const ErrorText = styled.div`
 
 function UserMessageComposer({ currentUser, onClose, showToast }) {
   const [people, setPeople] = useState([]);
+  const [externalPeople, setExternalPeople] = useState([]);
   const [me, setMe] = useState(null);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState({});
+  const [selectedExternal, setSelectedExternal] = useState({});
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [files, setFiles] = useState([]);
@@ -272,6 +294,7 @@ function UserMessageComposer({ currentUser, onClose, showToast }) {
           return;
         }
         setPeople(result.recipients || []);
+        setExternalPeople(result.external || []);
         setMe(result.me || null);
         const name = result.me?.fullName || currentUser?.fullName || '';
         setSubject(name ? `Μήνυμα από ${name}` : 'Μήνυμα');
@@ -284,18 +307,28 @@ function UserMessageComposer({ currentUser, onClose, showToast }) {
     return () => { alive = false; };
   }, [currentUser]);
 
-  const visible = useMemo(() => {
+  const matches = (person) => {
     const term = query.trim().toLowerCase();
-    if (!term) return people;
-    return people.filter((person) => (
-      containsSearchTerm(person.fullName, term) || containsSearchTerm(person.email, term)
-    ));
-  }, [people, query]);
+    if (!term) return true;
+    const label = person.fullName || person.name || '';
+    return containsSearchTerm(label, term) || containsSearchTerm(person.email, term);
+  };
+
+  const visible = useMemo(() => people.filter(matches), [people, query]);
+  const visibleExternal = useMemo(
+    () => externalPeople.filter(matches),
+    [externalPeople, query]
+  );
 
   const chosen = people.filter((person) => selected[person.username]);
+  const chosenExternal = externalPeople.filter((person) => selectedExternal[person.email]);
 
   const toggle = (username) => {
     setSelected((prev) => ({ ...prev, [username]: !prev[username] }));
+  };
+
+  const toggleExternal = (email) => {
+    setSelectedExternal((prev) => ({ ...prev, [email]: !prev[email] }));
   };
 
   const addFiles = async () => {
@@ -319,7 +352,7 @@ function UserMessageComposer({ currentUser, onClose, showToast }) {
   const send = async () => {
     if (sendingRef.current) return;
     sendingRef.current = true;
-    if (!chosen.length) {
+    if (!chosen.length && !chosenExternal.length) {
       sendingRef.current = false;
       setError('Επίλεξε τουλάχιστον έναν παραλήπτη.');
       return;
@@ -340,6 +373,7 @@ function UserMessageComposer({ currentUser, onClose, showToast }) {
       const result = await ipcRenderer.invoke('send-user-message-email', {
         actingUsername: currentUser?.username,
         recipientUsernames: chosen.map((person) => person.username),
+        externalEmails: chosenExternal.map((person) => person.email),
         subject,
         body,
         attachments: files.map((file) => ({ path: file.path })),
@@ -386,25 +420,48 @@ function UserMessageComposer({ currentUser, onClose, showToast }) {
             </PeopleHead>
             <PeopleList>
               {loading ? <PersonMail>Φόρτωση…</PersonMail> : null}
-              {!loading && visible.length === 0 ? (
-                <PersonMail>
-                  {query.trim() ? 'Δεν βρέθηκε τέτοιο όνομα.' : 'Δεν υπάρχει άλλος χρήστης με email.'}
-                </PersonMail>
+              {!loading ? (
+                <>
+                  <GroupTitle data-testid="user-message-group-users">Χρήστες Εφαρμογής</GroupTitle>
+                  {visible.length === 0 ? (
+                    <GroupEmpty>
+                      {query.trim() ? 'Δεν βρέθηκε τέτοιο όνομα.' : 'Δεν υπάρχει άλλος χρήστης με email.'}
+                    </GroupEmpty>
+                  ) : visible.map((person) => (
+                    <Person key={person.username}>
+                      <input
+                        type="checkbox"
+                        data-testid={`user-message-person-${person.username}`}
+                        checked={!!selected[person.username]}
+                        onChange={() => toggle(person.username)}
+                      />
+                      <span>
+                        <PersonName>{person.fullName}</PersonName>
+                        <PersonMail>{person.email}</PersonMail>
+                      </span>
+                    </Person>
+                  ))}
+                  <GroupTitle data-testid="user-message-group-external">Εξωτερικός Κατάλογος emails</GroupTitle>
+                  {visibleExternal.length === 0 ? (
+                    <GroupEmpty>
+                      {query.trim() ? 'Δεν βρέθηκε τέτοιο όνομα.' : 'Ο κατάλογος είναι άδειος.'}
+                    </GroupEmpty>
+                  ) : visibleExternal.map((person) => (
+                    <Person key={person.email}>
+                      <input
+                        type="checkbox"
+                        data-testid={`user-message-external-${person.email}`}
+                        checked={!!selectedExternal[person.email]}
+                        onChange={() => toggleExternal(person.email)}
+                      />
+                      <span>
+                        <PersonName>{person.name}</PersonName>
+                        <PersonMail>{person.email}</PersonMail>
+                      </span>
+                    </Person>
+                  ))}
+                </>
               ) : null}
-              {visible.map((person) => (
-                <Person key={person.username}>
-                  <input
-                    type="checkbox"
-                    data-testid={`user-message-person-${person.username}`}
-                    checked={!!selected[person.username]}
-                    onChange={() => toggle(person.username)}
-                  />
-                  <span>
-                    <PersonName>{person.fullName}</PersonName>
-                    <PersonMail>{person.email}</PersonMail>
-                  </span>
-                </Person>
-              ))}
             </PeopleList>
           </People>
           <Letter>
@@ -445,7 +502,7 @@ function UserMessageComposer({ currentUser, onClose, showToast }) {
                 Επισύναψη εικόνας, βίντεο ή αρχείου
               </GhostButton>
               <SendButton type="button" data-testid="user-message-send" onClick={send} disabled={sending}>
-                {sending ? 'Αποστολή...' : `Αποστολή${chosen.length ? ` (${chosen.length})` : ''}`}
+                {sending ? 'Αποστολή...' : `Αποστολή${(chosen.length + chosenExternal.length) ? ` (${chosen.length + chosenExternal.length})` : ''}`}
               </SendButton>
             </Footer>
           </Letter>

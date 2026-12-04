@@ -370,6 +370,20 @@ const BubbleTime = styled.div`
   color: ${(p) => (p.$mine ? 'rgba(255,255,255,0.78)' : '#94a3b8')};
 `;
 
+const MailMark = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.28rem;
+  margin-top: 0.18rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: ${(p) => (p.$ok
+    ? (p.$mine ? 'rgba(255,255,255,0.95)' : '#4338ca')
+    : (p.$mine ? '#fee2e2' : '#b45309'))};
+`;
+
 const Dock = styled.div`
   flex-shrink: 0;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, #ffffff 100%);
@@ -418,13 +432,9 @@ const SendBtn = styled.button`
   &:hover:not(:disabled) { transform: translateY(-1px); }
 `;
 
-const AttachWrap = styled.div`
-  position: relative;
-  flex-shrink: 0;
-`;
-
 const ClipBtn = styled.button`
   height: 44px;
+  flex-shrink: 0;
   border: 1px solid #c7d2fe;
   background: #fff;
   color: #4338ca;
@@ -438,33 +448,34 @@ const ClipBtn = styled.button`
   &:disabled { opacity: 0.5; cursor: default; }
 `;
 
-const AttachMenu = styled.div`
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 20;
-  min-width: 210px;
-  padding: 0.35rem;
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+const DraftList = styled.div`
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 `;
 
-const AttachItem = styled.button`
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 0.55rem 0.7rem;
-  border: none;
+const DraftFile = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.65rem;
   border-radius: 8px;
-  background: transparent;
-  color: #1e293b;
-  font-size: 0.86rem;
+  background: #eef2ff;
+  color: #312e81;
+  font-size: 0.84rem;
   font-weight: 600;
-  font-family: inherit;
+`;
+
+const DraftRemove = styled.button`
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-weight: 700;
   cursor: pointer;
-  &:hover { background: #eef2ff; color: #3730a3; }
+  font-family: inherit;
+  &:hover { color: #b91c1c; }
 `;
 
 const Hint = styled.div`
@@ -531,7 +542,7 @@ const FormOverlay = styled.div`
 
 const FormShell = styled.div`
   width: 100%;
-  max-width: min(760px, calc(100vw - 2rem));
+  max-width: min(1080px, calc(100vw - 2rem));
   border-radius: 18px;
   overflow: hidden;
   box-shadow:
@@ -652,41 +663,174 @@ const FormText = styled.textarea`
   }
 `;
 
-const PeopleBox = styled.div`
+const PickedRow = styled.div`
   display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  max-height: 240px;
-  overflow-y: auto;
-  padding: 0.55rem 0.65rem;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-height: 42px;
+  margin-bottom: 0.7rem;
+  padding: 0.45rem;
   border-radius: 12px;
-  border: 1px solid #e8eef7;
-  background: #fff;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04);
+  background: #f8fafc;
+  border: 1px dashed #c7d2fe;
 `;
 
-const PersonRow = styled.label`
-  display: flex;
+const PickedEmpty = styled.span`
+  align-self: center;
+  padding: 0.15rem 0.4rem;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  font-weight: 600;
+`;
+
+const PickChip = styled.span`
+  display: inline-flex;
   align-items: center;
-  gap: 0.65rem;
-  padding: 0.42rem 0.55rem;
-  border-radius: 10px;
-  cursor: pointer;
-  font-size: 0.92rem;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.28rem 0.35rem 0.28rem 0.7rem;
+  border-radius: 999px;
+  background: ${(p) => (p.$outside ? '#fff' : '#eef2ff')};
+  color: #312e81;
+  border: 1px solid ${(p) => (p.$outside ? '#c7d2fe' : 'transparent')};
+  font-size: 0.82rem;
   font-weight: 700;
-  color: #0f172a;
-  border: 1px solid transparent;
-  &:hover {
-    background: #f8fafc;
-    border-color: #e2e8f0;
+`;
+
+const ChipMail = styled.span`
+  font-weight: 600;
+  color: #6366f1;
+`;
+
+const ChipRemove = styled.button`
+  border: 0;
+  background: transparent;
+  color: #4338ca;
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.95rem;
+  line-height: 1;
+  padding: 0 0.2rem;
+`;
+
+const RecipientGrid = styled.div`
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 0.85rem;
+  @media (max-width: 860px) {
+    grid-template-columns: 1fr;
   }
 `;
 
-const PersonCheck = styled.input`
-  width: 17px;
-  height: 17px;
-  accent-color: #4f46e5;
+const RecipientPane = styled.div`
+  min-width: 0;
+  border-radius: 14px;
+  border: 1px solid ${(p) => (p.$outside ? '#ddd6fe' : '#e0e7ff')};
+  background: ${(p) => (p.$outside ? '#fcfbff' : '#fff')};
+  overflow: hidden;
+`;
+
+const RecipientHead = styled.div`
+  padding: 0.65rem 0.8rem;
+  background: ${(p) => (p.$outside ? 'transparent' : '#eef2ff')};
+  border-bottom: 1px solid ${(p) => (p.$outside ? '#ede9fe' : '#e0e7ff')};
+  color: #312e81;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+`;
+
+const RecipientScroll = styled.div`
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+`;
+
+const UserCard = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.55rem;
+  border-radius: 12px;
+  border: 1px solid ${(p) => (p.$on ? '#a5b4fc' : 'transparent')};
+  background: ${(p) => (p.$on ? '#eef2ff' : '#f8fafc')};
+  cursor: pointer;
+  &:hover { border-color: #c7d2fe; }
+`;
+
+const Avatar = styled.span`
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #4f46e5;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+`;
+
+const PersonText = styled.span`
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+`;
+
+const PersonName = styled.span`
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1e1b4b;
+`;
+
+const PersonMeta = styled.span`
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+  word-break: break-all;
+`;
+
+const OutsideRow = styled.button`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  border: 1px dashed ${(p) => (p.$on ? '#6366f1' : '#c4b5fd')};
+  background: ${(p) => (p.$on ? '#fff' : 'transparent')};
+  cursor: pointer;
+  font-family: inherit;
+  &:hover { background: #fff; }
+`;
+
+const OutsideMark = styled.span`
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: ${(p) => (p.$on ? '#fff' : '#6366f1')};
+  background: ${(p) => (p.$on ? '#4f46e5' : 'transparent')};
+  border: 1px solid #a5b4fc;
+`;
+
+const ListEmpty = styled.div`
+  padding: 0.7rem 0.4rem;
+  color: #94a3b8;
+  font-size: 0.82rem;
+  font-weight: 600;
 `;
 
 const RowActions = styled.div`
@@ -740,6 +884,25 @@ function emailProblemText(email, savedWord) {
   return `${savedWord}, αλλά το email δεν έφυγε.`;
 }
 
+function initialsOf(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  const letters = `${parts[0] ? parts[0].charAt(0) : ''}${parts[1] ? parts[1].charAt(0) : ''}`;
+  return letters ? letters.toLocaleUpperCase('el-GR') : '•';
+}
+
+function mailReceiptLabel(status) {
+  if (status === 'delivered') return 'Στάλθηκε και παραδόθηκε';
+  if (status === 'partial') return 'Δεν παραδόθηκε σε όλους';
+  if (status === 'failed') return 'Δεν παραδόθηκε';
+  return '';
+}
+
+function audienceNames(item) {
+  return []
+    .concat(item?.participantNames || [])
+    .concat((item?.externalRecipients || []).map((row) => row?.name || row?.email).filter(Boolean));
+}
+
 function oneLine(text) {
   return String(text || '').replace(/\s+/g, ' ').trim();
 }
@@ -776,21 +939,11 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [colleagues, setColleagues] = useState([]);
+  const [externalCatalog, setExternalCatalog] = useState([]);
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [attachOpen, setAttachOpen] = useState(false);
   const [waitNote, setWaitNote] = useState('');
-  const attachRef = useRef(null);
-
-  useEffect(() => {
-    if (!attachOpen) return undefined;
-    const close = (event) => {
-      if (attachRef.current && !attachRef.current.contains(event.target)) setAttachOpen(false);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [attachOpen]);
   const [emailOn, setEmailOn] = useState(false);
   const [emailBlocked, setEmailBlocked] = useState(false);
   const [personQuery, setPersonQuery] = useState('');
@@ -813,6 +966,9 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
     load();
     ipcRenderer.invoke('list-pending-colleagues', { actingUsername }).then((res) => {
       if (res?.success) setColleagues(res.users || []);
+    }).catch(() => {});
+    ipcRenderer.invoke('list-user-message-recipients', { actingUsername }).then((res) => {
+      if (res?.success) setExternalCatalog(res.external || []);
     }).catch(() => {});
     ipcRenderer.invoke('is-email-configured', { actingUsername }).then((res) => {
       setEmailOn(!!res?.configured);
@@ -848,7 +1004,11 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
       note: item?.note || '',
       dueDate: item?.dueDate || '',
       participants: item?.participants ? [...item.participants] : [],
-      emailNotifications: item ? !!item.emailNotifications : true
+      externalRecipients: item?.externalRecipients
+        ? item.externalRecipients.map((row) => ({ name: row.name || row.email, email: row.email }))
+        : [],
+      emailNotifications: item ? !!item.emailNotifications : true,
+      draftFiles: []
     });
   };
 
@@ -861,7 +1021,11 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
         note: editing.note,
         dueDate: editing.dueDate || null,
         participants: editing.participants,
-        emailNotifications: emailOn && editing.participants.length > 0
+        externalRecipients: editing.externalRecipients || [],
+        emailNotifications: emailOn && (
+          editing.participants.length > 0 || (editing.externalRecipients || []).length > 0
+        ),
+        newFiles: editing.id ? [] : (editing.draftFiles || [])
       };
       const res = editing.id
         ? await ipcRenderer.invoke('update-pending-item', { actingUsername, itemId: editing.id, payload })
@@ -879,12 +1043,22 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
         ? pendingItems.namesWithoutEmail(editing.participants, colleagues)
         : [];
       const mailProblem = emailProblemText(res.email, 'Η εκκρεμότητα αποθηκεύτηκε');
-      if (mailProblem) {
+      const fileProblem = res.fileError
+        || (Array.isArray(res.failed) && res.failed.length ? `Δεν μπήκαν όλα τα αρχεία: ${res.failed.join(', ')}` : '');
+      const quietEmail = !mailProblem && missingEmail.length
+        ? `Δεν ειδοποιήθηκαν με email: ${missingEmail.join(', ')}.`
+        : (!mailProblem && emailOn && (editing.participants.length || (editing.externalRecipients || []).length) && res.email && res.email.skipped
+          ? 'Δεν στάλθηκε email.'
+          : '');
+      if (fileProblem) {
+        const tail = [mailProblem, quietEmail].filter(Boolean).join(' ');
+        showToast(`Η εκκρεμότητα καταγράφηκε. ${fileProblem}${tail ? ` ${tail}` : ''}`, 'warning');
+      } else if (mailProblem) {
         showToast(mailProblem, 'warning');
       } else if (missingEmail.length) {
         showToast(`Η εκκρεμότητα αποθηκεύτηκε. Δεν ειδοποιήθηκαν με email: ${missingEmail.join(', ')}.`, 'warning');
-      } else if (emailOn && editing.participants.length && res.email && res.email.skipped) {
-        showToast('Η εκκρεμότητα αποθηκεύτηκε. Δεν στάλθηκε email στους συναδέλφους.', 'warning');
+      } else if (emailOn && (editing.participants.length || (editing.externalRecipients || []).length) && res.email && res.email.skipped) {
+        showToast('Η εκκρεμότητα αποθηκεύτηκε. Δεν στάλθηκε email.', 'warning');
       } else if (res.email && res.email.success) {
         showToast(editing.id ? 'Η εκκρεμότητα ενημερώθηκε και στάλθηκε email.' : 'Η εκκρεμότητα καταγράφηκε και στάλθηκε email.', 'success');
       } else {
@@ -897,7 +1071,9 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
 
   const sendComment = async () => {
     if (!selected || !draft.trim() || busy) return;
-    const willEmail = emailOn && !emailBlocked && (selected.participants || []).length > 0;
+    const willEmail = emailOn && !emailBlocked && (
+      (selected.participants || []).length > 0 || (selected.externalRecipients || []).length > 0
+    );
     setBusy(true);
     setWaitNote(willEmail
       ? 'Στέλνεται το μήνυμα και το email. Περίμενε λίγο, δεν έχει κολλήσει.'
@@ -922,20 +1098,19 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
     }
   };
 
-  const FILE_PICKS = [
-    { id: 'all', label: 'Όλα τα είδη', title: 'Αρχεία όλων των ειδών', filters: [{ name: 'Όλα τα αρχεία', extensions: ['*'] }] },
-    { id: 'pdf', label: 'PDF', title: 'Αρχεία PDF', filters: [{ name: 'PDF', extensions: ['pdf'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] },
-    { id: 'word', label: 'Word', title: 'Αρχεία Word', filters: [{ name: 'Word', extensions: ['doc', 'docx'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] },
-    { id: 'excel', label: 'Excel', title: 'Αρχεία Excel', filters: [{ name: 'Excel', extensions: ['xls', 'xlsx'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] },
-    { id: 'image', label: 'Εικόνες', title: 'Εικόνες', filters: [{ name: 'Εικόνες', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif'] }, { name: 'Όλα τα αρχεία', extensions: ['*'] }] }
-  ];
+  const chooseFiles = () => ipcRenderer.invoke('select-multiple-files', {
+    title: 'Επιλογή αρχείων',
+    allFileTypes: true
+  });
 
   const storePickedFiles = async (picked) => {
     if (!picked?.success || !picked.files?.length) {
       if (picked?.error) showToast(picked.error, 'error');
       return;
     }
-    const willEmail = emailOn && !emailBlocked && (selected.participants || []).length > 0;
+    const willEmail = emailOn && !emailBlocked && (
+      (selected.participants || []).length > 0 || (selected.externalRecipients || []).length > 0
+    );
     setBusy(true);
     setWaitNote(willEmail
       ? 'Μπαίνει το αρχείο και στέλνεται το email. Περίμενε λίγο, δεν έχει κολλήσει.'
@@ -962,25 +1137,33 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
     }
   };
 
-  const addFiles = async (pick) => {
-    setAttachOpen(false);
-    if (!selected || busy) return;
-    const picked = await ipcRenderer.invoke('select-multiple-files', {
-      title: pick.title,
-      allFileTypes: true,
-      filters: pick.filters
+  const rememberDraftFiles = (picked) => {
+    if (!picked?.success || !picked.files?.length) {
+      if (picked?.error) showToast(picked.error, 'error');
+      return;
+    }
+    setEditing((current) => {
+      if (!current || current.id) return current;
+      const known = new Set((current.draftFiles || []).map((file) => file.filePath));
+      const added = picked.files
+        .filter((file) => file && file.filePath && !known.has(file.filePath))
+        .map((file) => ({
+          filePath: file.filePath,
+          fileName: file.fileName || file.name || ''
+        }));
+      if (!added.length) return current;
+      return { ...current, draftFiles: [...(current.draftFiles || []), ...added] };
     });
-    await storePickedFiles(picked);
   };
 
-  const addFolder = async () => {
-    setAttachOpen(false);
+  const addDraftFiles = async () => {
+    if (busy) return;
+    rememberDraftFiles(await chooseFiles());
+  };
+
+  const addFiles = async () => {
     if (!selected || busy) return;
-    const picked = await ipcRenderer.invoke('select-folder-files-flat', {
-      title: 'Φάκελος με αρχεία',
-      skipTempCopy: true
-    });
-    await storePickedFiles(picked);
+    await storePickedFiles(await chooseFiles());
   };
 
   const changeStatus = async (status) => {
@@ -1059,6 +1242,28 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
     return alreadyThere.concat(colleagues);
   })();
 
+  const externalForForm = (() => {
+    const chosen = editing?.externalRecipients || [];
+    const known = new Set(externalCatalog.map((row) => String(row.email || '').toLowerCase()));
+    const kept = chosen
+      .filter((row) => row?.email && !known.has(String(row.email).toLowerCase()))
+      .map((row) => ({ name: row.name || row.email, email: row.email }));
+    return kept.concat(externalCatalog.map((row) => ({
+      name: row.name || row.email,
+      email: row.email
+    })));
+  })();
+
+  const recipientQuery = pendingItems.foldSearchText(personQuery.trim());
+  const visiblePeople = peopleForForm.filter((person) => {
+    if (!recipientQuery) return true;
+    return pendingItems.foldSearchText(`${person.fullName || ''} ${person.username || ''} ${person.email || ''}`).includes(recipientQuery);
+  });
+  const visibleExternal = externalForForm.filter((row) => {
+    if (!recipientQuery) return true;
+    return pendingItems.foldSearchText(`${row.name || ''} ${row.email || ''}`).includes(recipientQuery);
+  });
+
   const mineName = actingUsername;
   const canManage = selected ? pendingItems.canManagePending(
     selected,
@@ -1112,7 +1317,7 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
           {visible.map((item) => {
             const chip = pendingItems.deadlineChip(item);
             const showDue = chip.tone === 'overdue' || chip.tone === 'soon' || chip.tone === 'ok';
-            const people = (item.participantNames || []).join(', ');
+            const people = audienceNames(item).join(', ');
             const preview = listPreview(item);
             return (
               <Card
@@ -1147,8 +1352,8 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                       const showDue = chip.tone === 'overdue' || chip.tone === 'soon' || chip.tone === 'ok' || chip.tone === 'done';
                       return showDue ? <Due $tone={chip.tone}>{chip.label}</Due> : null;
                     })()}
-                    {(selected.participantNames || []).length ? (
-                      <span>{selected.participantNames.join(', ')}</span>
+                    {audienceNames(selected).length ? (
+                      <span>{audienceNames(selected).join(', ')}</span>
                     ) : (
                       <span>Μόνο για εσένα</span>
                     )}
@@ -1178,6 +1383,18 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
               <Thread ref={threadRef} data-testid="pending-thread">
                 {(() => {
                   const rows = [];
+                  if (selected.openingMail) {
+                    rows.push({
+                      key: 'opening',
+                      at: selected.createdAt || '',
+                      mine: String(selected.createdBy || '').toLowerCase() === String(mineName).toLowerCase(),
+                      who: selected.creatorName || '',
+                      via: '',
+                      text: 'Η εκκρεμότητα καταγράφηκε',
+                      files: [],
+                      mailReceipt: selected.openingMail
+                    });
+                  }
                   (selected.comments || []).forEach((c) => {
                     rows.push({
                       key: `c-${c.id}`,
@@ -1186,7 +1403,8 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                       who: c.authorName || c.author,
                       via: c.via === 'email' ? 'από email' : '',
                       text: c.text || '',
-                      files: c.files || []
+                      files: c.files || [],
+                      mailReceipt: c.mailReceipt || null
                     });
                   });
                   const personName = (username) => {
@@ -1206,7 +1424,8 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                       who: personName(f.uploadedBy),
                       via: '',
                       text: '',
-                      files: [f]
+                      files: [f],
+                      mailReceipt: f.mailReceipt || null
                     });
                   });
                   rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
@@ -1231,6 +1450,16 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                           {f.name}
                         </FileLink>
                       ))}
+                      {row.mailReceipt && mailReceiptLabel(row.mailReceipt.status) ? (
+                        <MailMark
+                          $mine={row.mine}
+                          $ok={row.mailReceipt.status === 'delivered'}
+                          data-testid="pending-mail-receipt"
+                        >
+                          {row.mailReceipt.status === 'delivered' ? '✓' : '!'}
+                          {mailReceiptLabel(row.mailReceipt.status)}
+                        </MailMark>
+                      ) : null}
                       <BubbleTime $mine={row.mine}>
                         {[row.via, formatWhen(row.at)].filter(Boolean).join(' · ')}
                       </BubbleTime>
@@ -1247,33 +1476,14 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                     </WaitNote>
                   ) : null}
                   <Composer>
-                    <AttachWrap ref={attachRef}>
-                      <ClipBtn
-                        type="button"
-                        data-testid="pending-add-files"
-                        disabled={busy}
-                        onClick={() => setAttachOpen((open) => !open)}
-                      >
-                        Αρχεία
-                      </ClipBtn>
-                      {attachOpen ? (
-                        <AttachMenu>
-                          {FILE_PICKS.map((pick) => (
-                            <AttachItem
-                              key={pick.id}
-                              type="button"
-                              data-testid={`pending-file-${pick.id}`}
-                              onClick={() => addFiles(pick)}
-                            >
-                              {pick.label}
-                            </AttachItem>
-                          ))}
-                          <AttachItem type="button" data-testid="pending-file-folder" onClick={addFolder}>
-                            Φάκελος
-                          </AttachItem>
-                        </AttachMenu>
-                      ) : null}
-                    </AttachWrap>
+                    <ClipBtn
+                      type="button"
+                      data-testid="pending-add-files"
+                      disabled={busy}
+                      onClick={addFiles}
+                    >
+                      Αρχεία
+                    </ClipBtn>
                     <TextArea
                       data-testid="pending-comment"
                       value={draft}
@@ -1292,9 +1502,9 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                       {waitNote ? 'Στέλνεται…' : 'Αποστολή ➤'}
                     </SendBtn>
                   </Composer>
-                  {emailBlocked && (selected.participants || []).length ? (
+                  {emailBlocked && ((selected.participants || []).length || (selected.externalRecipients || []).length) ? (
                     <Hint>Το email δεν φεύγει. Ο αποθηκευμένος κωδικός δεν ανοίγει σε αυτόν τον υπολογιστή. Βάλτε τον ξανά στις Ρυθμίσεις Email.</Hint>
-                  ) : emailOn && (selected.participants || []).length ? (
+                  ) : emailOn && ((selected.participants || []).length || (selected.externalRecipients || []).length) ? (
                     <Hint>Με την αποστολή, οι υπόλοιποι παίρνουν email με όλη τη συνομιλία. Η απάντησή τους από το email φαίνεται εδώ.</Hint>
                   ) : null}
                 </Dock>
@@ -1314,7 +1524,7 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                 <HeroSubtitle>
                   {editing.id
                     ? 'Διόρθωσε ό,τι χρειάζεται. Οι συνάδελφοι που προσθέτεις παίρνουν email με όλη τη συνομιλία.'
-                    : 'Γράψε τι πρέπει να θυμάσαι. Αν διαλέξεις συνάδελφο, του στέλνεται email.'}
+                    : 'Γράψε τι πρέπει να θυμάσαι και βάλε από τώρα τα αρχεία. Αν διαλέξεις συνάδελφο, του στέλνεται email.'}
                 </HeroSubtitle>
               </FormHero>
               <FormBody>
@@ -1342,6 +1552,42 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                     onChange={(e) => setEditing({ ...editing, note: e.target.value })}
                   />
                 </Section>
+                {!editing.id ? (
+                  <Section>
+                    <SectionHead>
+                      <SectionTitle>Αρχεία</SectionTitle>
+                      <SectionHint>προαιρετικά</SectionHint>
+                    </SectionHead>
+                    <ClipBtn
+                      type="button"
+                      data-testid="pending-form-files"
+                      disabled={busy}
+                      onClick={addDraftFiles}
+                    >
+                      Αρχεία
+                    </ClipBtn>
+                    {(editing.draftFiles || []).length ? (
+                      <DraftList>
+                        {editing.draftFiles.map((file) => (
+                          <DraftFile key={file.filePath}>
+                            <span>{file.fileName || file.filePath}</span>
+                            <DraftRemove
+                              type="button"
+                              onClick={() => setEditing({
+                                ...editing,
+                                draftFiles: editing.draftFiles.filter((item) => item.filePath !== file.filePath)
+                              })}
+                            >
+                              Αφαίρεση
+                            </DraftRemove>
+                          </DraftFile>
+                        ))}
+                      </DraftList>
+                    ) : (
+                      <Notice>Διάλεξε όσα αρχεία θέλεις. Μπαίνουν μαζί με την αποθήκευση.</Notice>
+                    )}
+                  </Section>
+                ) : null}
                 <Section>
                   <SectionHead>
                     <SectionTitle>Προθεσμία</SectionTitle>
@@ -1356,80 +1602,141 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                 </Section>
                 <Section>
                   <SectionHead>
-                    <SectionTitle>Συνάδελφοι</SectionTitle>
+                    <SectionTitle>Παραλήπτες</SectionTitle>
                     <SectionHint>προαιρετικά</SectionHint>
                   </SectionHead>
-                  {peopleForForm.length > 8 ? (
-                    <FormInput
-                      placeholder="Όνομα"
-                      value={personQuery}
-                      onChange={(e) => setPersonQuery(e.target.value)}
-                      style={{ marginBottom: '0.55rem' }}
-                    />
-                  ) : null}
-                  <PeopleBox>
-                    {peopleForForm.length === 0 ? <CardMeta>Δεν υπάρχουν άλλοι χρήστες.</CardMeta> : null}
-                    {peopleForForm.filter((person) => {
-                      const q = pendingItems.foldSearchText(personQuery.trim());
-                      if (!q) return true;
-                      return pendingItems.foldSearchText(person.fullName || person.username).includes(q);
-                    }).map((person) => {
-                      const on = editing.participants.some((p) => p.toLowerCase() === person.username.toLowerCase());
-                      return (
-                        <PersonRow key={person.username}>
-                          <PersonCheck
-                            type="checkbox"
-                            data-testid={`pending-person-${person.username}`}
-                            checked={on}
-                            onChange={() => {
-                              const next = on
-                                ? editing.participants.filter((p) => p.toLowerCase() !== person.username.toLowerCase())
-                                : [...editing.participants, person.username];
-                              setEditing({ ...editing, participants: next });
-                            }}
-                          />
-                          {person.fullName}
-                        </PersonRow>
-                      );
-                    })}
-                  </PeopleBox>
-                  {(() => {
-                    const picked = peopleForForm.filter((person) => editing.participants.some(
+                  <PickedRow data-testid="pending-picked">
+                    {!(editing.participants || []).length && !(editing.externalRecipients || []).length ? (
+                      <PickedEmpty>Οι επιλογές σου φαίνονται εδώ.</PickedEmpty>
+                    ) : null}
+                    {peopleForForm.filter((person) => (editing.participants || []).some(
                       (name) => String(name).toLowerCase() === String(person.username).toLowerCase()
-                    ));
+                    )).map((person) => (
+                      <PickChip key={person.username}>
+                        {person.fullName || person.username}
+                        <ChipRemove
+                          type="button"
+                          aria-label={`Αφαίρεση ${person.fullName || person.username}`}
+                          onClick={() => setEditing({
+                            ...editing,
+                            participants: editing.participants.filter(
+                              (name) => String(name).toLowerCase() !== String(person.username).toLowerCase()
+                            )
+                          })}
+                        >
+                          ×
+                        </ChipRemove>
+                      </PickChip>
+                    ))}
+                    {(editing.externalRecipients || []).map((row) => (
+                      <PickChip key={row.email} $outside>
+                        {row.name || row.email}
+                        {row.email ? <ChipMail>{row.email}</ChipMail> : null}
+                        <ChipRemove
+                          type="button"
+                          aria-label={`Αφαίρεση ${row.name || row.email}`}
+                          onClick={() => setEditing({
+                            ...editing,
+                            externalRecipients: editing.externalRecipients.filter(
+                              (item) => String(item.email).toLowerCase() !== String(row.email).toLowerCase()
+                            )
+                          })}
+                        >
+                          ×
+                        </ChipRemove>
+                      </PickChip>
+                    ))}
+                  </PickedRow>
+                  <FormInput
+                    data-testid="pending-recipient-search"
+                    placeholder="Όνομα ή email"
+                    value={personQuery}
+                    onChange={(e) => setPersonQuery(e.target.value)}
+                    style={{ marginBottom: '0.7rem' }}
+                  />
+                  <RecipientGrid>
+                    <RecipientPane>
+                      <RecipientHead data-testid="pending-group-users">Χρήστες εφαρμογής</RecipientHead>
+                      <RecipientScroll>
+                        {visiblePeople.length === 0 ? (
+                          <ListEmpty>{peopleForForm.length ? 'Δεν βρέθηκε τέτοιο όνομα.' : 'Δεν υπάρχει άλλος χρήστης.'}</ListEmpty>
+                        ) : null}
+                        {visiblePeople.map((person) => {
+                          const on = editing.participants.some((name) => String(name).toLowerCase() === String(person.username).toLowerCase());
+                          return (
+                            <UserCard key={person.username} $on={on}>
+                              <Avatar>{initialsOf(person.fullName || person.username)}</Avatar>
+                              <PersonText>
+                                <PersonName>{person.fullName || person.username}</PersonName>
+                                <PersonMeta>{person.hasEmail ? 'Χρήστης εφαρμογής' : 'Χωρίς email'}</PersonMeta>
+                              </PersonText>
+                              <input
+                                type="checkbox"
+                                data-testid={`pending-person-${person.username}`}
+                                checked={on}
+                                onChange={() => {
+                                  const next = on
+                                    ? editing.participants.filter((name) => String(name).toLowerCase() !== String(person.username).toLowerCase())
+                                    : [...editing.participants, person.username];
+                                  setEditing({ ...editing, participants: next });
+                                }}
+                                style={{ marginLeft: 'auto', width: 17, height: 17, accentColor: '#4f46e5' }}
+                              />
+                            </UserCard>
+                          );
+                        })}
+                      </RecipientScroll>
+                    </RecipientPane>
+                    <RecipientPane $outside>
+                      <RecipientHead $outside data-testid="pending-group-external">Εξωτερικός κατάλογος</RecipientHead>
+                      <RecipientScroll>
+                        {visibleExternal.length === 0 ? (
+                          <ListEmpty>{externalForForm.length ? 'Δεν βρέθηκε τέτοιο email.' : 'Ο κατάλογος είναι άδειος.'}</ListEmpty>
+                        ) : null}
+                        {visibleExternal.map((row) => {
+                          const on = (editing.externalRecipients || []).some(
+                            (item) => String(item.email).toLowerCase() === String(row.email).toLowerCase()
+                          );
+                          return (
+                            <OutsideRow
+                              key={row.email}
+                              type="button"
+                              $on={on}
+                              data-testid={`pending-external-${row.email}`}
+                              onClick={() => {
+                                const next = on
+                                  ? editing.externalRecipients.filter(
+                                    (item) => String(item.email).toLowerCase() !== String(row.email).toLowerCase()
+                                  )
+                                  : [...(editing.externalRecipients || []), { name: row.name, email: row.email }];
+                                setEditing({ ...editing, externalRecipients: next });
+                              }}
+                            >
+                              <PersonText>
+                                <PersonName>{row.name || row.email}</PersonName>
+                                <PersonMeta>{row.email}</PersonMeta>
+                              </PersonText>
+                              <OutsideMark $on={on}>{on ? '✓' : ''}</OutsideMark>
+                            </OutsideRow>
+                          );
+                        })}
+                      </RecipientScroll>
+                    </RecipientPane>
+                  </RecipientGrid>
+                  {(() => {
                     const missing = pendingItems.namesWithoutEmail(editing.participants, peopleForForm);
-                    if (emailBlocked) {
+                    if (emailBlocked && ((editing.participants || []).length || (editing.externalRecipients || []).length)) {
                       return (
                         <Notice>
                           Ο αποθηκευμένος κωδικός του email δεν ανοίγει σε αυτόν τον υπολογιστή. Μέχρι να τον βάλετε ξανά στις Ρυθμίσεις Email, δεν φεύγει κανένα μήνυμα.
                         </Notice>
                       );
                     }
-                    if (!picked.length) {
-                      return (
-                        <Notice>
-                          Αν επιλέξεις συνάδελφο, θα του σταλεί email με την εκκρεμότητα. Μπορεί να απαντήσει από το email και η απάντηση, μαζί με συνημμένα, εμφανίζεται εδώ.
-                        </Notice>
-                      );
+                    if (!emailOn && ((editing.participants || []).length || (editing.externalRecipients || []).length)) {
+                      return <Notice>Το email δεν είναι ρυθμισμένο. Οι χρήστες της εφαρμογής θα τη δουν μόνο μέσα στην εφαρμογή.</Notice>;
                     }
-                    if (!emailOn) {
-                      return (
-                        <Notice>
-                          Το email δεν είναι ρυθμισμένο. Οι συνάδελφοι θα τη δουν μόνο μέσα στην εφαρμογή.
-                        </Notice>
-                      );
-                    }
-                    const names = picked
-                      .filter((person) => person.hasEmail)
-                      .map((person) => person.fullName || person.username);
-                    return (
-                      <Notice>
-                        {names.length
-                          ? `Θα σταλεί email σε ${names.join(', ')}. Κάθε νέο μήνυμα στέλνεται ξανά και περιέχει όλη τη συνομιλία. Η απάντηση από το email μπαίνει εδώ.`
-                          : 'Οι συνάδελφοι που διάλεξες δεν έχουν email. Θα τη δουν μόνο μέσα στην εφαρμογή.'}
-                        {missing.length ? <NoticeWarn>{missing.join(', ')} δεν έχει email και δεν θα ειδοποιηθεί.</NoticeWarn> : null}
-                      </Notice>
-                    );
+                    if (!missing.length) return null;
+                    return <NoticeWarn>{missing.join(', ')} δεν έχει email και δεν θα ειδοποιηθεί.</NoticeWarn>;
                   })()}
                 </Section>
                 <RowActions>

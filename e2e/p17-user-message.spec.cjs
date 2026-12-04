@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('./helpers/real-app.cjs');
+const { openSystemItem } = require('./helpers/actions.cjs');
 
 test('P17-01 κάθε χρήστης ανοίγει την αποστολή email και το κενό μήνυμα δεν φεύγει', async ({ app }) => {
   const { window } = app;
@@ -10,6 +11,8 @@ test('P17-01 κάθε χρήστης ανοίγει την αποστολή emai
   await expect(window.getByTestId('btn-send-user-email')).toBeVisible();
   await window.getByTestId('btn-send-user-email').click();
   await expect(window.getByTestId('user-message-window')).toBeVisible();
+  await expect(window.getByTestId('user-message-group-users')).toBeVisible();
+  await expect(window.getByTestId('user-message-group-external')).toBeVisible();
   await expect(window.getByTestId('user-message-sender')).toContainText('Απλός Χρήστης');
   await expect(window.getByTestId('user-message-person-maria')).toBeVisible();
   await expect(window.getByTestId('user-message-person-pending')).toHaveCount(0);
@@ -54,4 +57,30 @@ test('P17-02 το μήνυμα φεύγει προς τα προσωπικά ema
   expect(message.html).toContain('Τα λέμε αύριο το πρωί.');
   expect(message.html).toContain('semeioma.txt');
   expect(message.html).not.toContain('<script>');
+});
+
+test('P17-03 ο παραλήπτης διαλέγεται και από τον εξωτερικό κατάλογο', async ({ app }) => {
+  const { window } = app;
+  await app.loginAsRole('SUPERADMIN');
+  await openSystemItem(window, 'btn-external-emails');
+  await window.getByTestId('external-email-name').fill('Λογιστήριο');
+  await window.getByTestId('external-email-address').fill('logistirio@dimos.gr');
+  await window.getByTestId('external-email-save').click();
+  await expect(window.getByTestId('external-email-logistirio@dimos.gr')).toBeVisible();
+  await window.getByTestId('external-email-catalog').getByRole('button', { name: 'Κλείσιμο' }).click();
+
+  await app.loginAsRole('USER');
+  await window.getByTestId('btn-send-user-email').click();
+  await expect(window.getByTestId('user-message-group-users')).toBeVisible();
+  await expect(window.getByTestId('user-message-group-external')).toBeVisible();
+  await window.getByTestId('user-message-external-logistirio@dimos.gr').check();
+  await window.getByTestId('user-message-subject').fill('Προς λογιστήριο');
+  await window.getByTestId('user-message-body').fill('Σας στέλνω το σημείωμα.');
+  await window.getByTestId('user-message-send').click();
+  await expect(window.getByText('Το μήνυμα στάλθηκε. Αντίγραφο έρχεται και στο email σου.')).toBeVisible({ timeout: 20000 });
+  const out = await window.evaluate(async () => window.electronAPI.invoke('e2e-mail-outbox'));
+  const message = (out.messages || []).find((row) => row.subject === 'Προς λογιστήριο');
+  expect(message).toBeTruthy();
+  expect(message.to).toContain('logistirio@dimos.gr');
+  expect(message.html).toContain('Λογιστήριο');
 });

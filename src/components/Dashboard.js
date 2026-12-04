@@ -179,6 +179,7 @@ const KhmdhsBatchLiveDock = lazy(() =>
   import('./KhmdhsBatchRefreshWidget').then((m) => ({ default: m.KhmdhsBatchLiveDock }))
 );
 const MunicipalUnitsManager = lazy(() => import('./MunicipalUnitsManager'));
+const ExternalEmailCatalog = lazy(() => import('./ExternalEmailCatalog'));
 const SubprojectExcelImportModal = lazy(() => import('./SubprojectExcelImportModal'));
 const TaskAssignmentManager = lazy(() => import('./TaskAssignmentManager'));
 const PendingItemsManager = lazy(() => import('./PendingItemsManager'));
@@ -3451,6 +3452,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
   const [isEmailHistoryOpen, setIsEmailHistoryOpen] = useState(false);
   const [isUserMessageOpen, setIsUserMessageOpen] = useState(false);
   const [isMunicipalUnitsOpen, setIsMunicipalUnitsOpen] = useState(false);
+  const [isExternalEmailsOpen, setIsExternalEmailsOpen] = useState(false);
   const [isExcelImportOpen, setIsExcelImportOpen] = useState(false);
   const [khmdhsOpenToken, setKhmdhsOpenToken] = useState(0);
   const [isTaskAssignmentsOpen, setIsTaskAssignmentsOpen] = useState(false);
@@ -3957,6 +3959,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
     || isPortalExportOpen
     || isPortalSettingsOpen
     || isMunicipalUnitsOpen
+    || isExternalEmailsOpen
     || isMyNotifPrefsOpen
     || isEmailHistoryOpen
     || isUserMessageOpen
@@ -8856,6 +8859,10 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
                     Ρυθμίσεις Email
                   </AdminButton>
                   )}
+                  <AdminButton data-testid="btn-external-emails" onClick={() => setIsExternalEmailsOpen(true)}>
+                    <AdminButtonIcon>📨</AdminButtonIcon>
+                    Κατάλογος emails (Εκτός Εφαρμογής)
+                  </AdminButton>
                   <AdminButton onClick={() => setIsMunicipalUnitsOpen(true)}>
                     <AdminButtonIcon>🏘</AdminButtonIcon>
                     Δημοτικές Ενότητες
@@ -9939,6 +9946,15 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
         <Suspense fallback={<LazyChunkFallback>Φόρτωση…</LazyChunkFallback>}>
           <MunicipalUnitsManager
             onClose={() => setIsMunicipalUnitsOpen(false)}
+            currentUser={currentUser}
+          />
+        </Suspense>
+      )}
+
+      {isExternalEmailsOpen && (
+        <Suspense fallback={<LazyChunkFallback>Φόρτωση…</LazyChunkFallback>}>
+          <ExternalEmailCatalog
+            onClose={() => setIsExternalEmailsOpen(false)}
             currentUser={currentUser}
           />
         </Suspense>

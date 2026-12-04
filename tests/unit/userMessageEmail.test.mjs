@@ -61,6 +61,34 @@ test('το μήνυμα πάει και στον αποστολέα και η α
   assert.match(sent.html, /σχέδιο.png/);
 });
 
+test('εξωτερικός παραλήπτης φεύγει μόνο αν είναι στον κατάλογο', () => {
+  const catalog = [{ name: 'Λογιστήριο', email: 'logistirio@dimos.gr' }];
+  const sent = mail.prepareUserMessage({
+    actor,
+    users,
+    recipientUsernames: [],
+    externalEmails: ['Logistirio@dimos.gr'],
+    catalogContacts: catalog,
+    subject: 'Έγγραφο',
+    body: 'Σας το στέλνω.',
+    files: [],
+  });
+  assert.equal(sent.ok, true);
+  assert.ok(sent.to.includes('logistirio@dimos.gr'));
+  assert.match(sent.html, /Λογιστήριο/);
+  const stranger = mail.prepareUserMessage({
+    actor,
+    users,
+    recipientUsernames: [],
+    externalEmails: ['xenos@allos.gr'],
+    catalogContacts: catalog,
+    subject: 'Έγγραφο',
+    body: 'Σας το στέλνω.',
+    files: [],
+  });
+  assert.equal(stranger.ok, false);
+});
+
 test('χωρίς email αποστολέα ή χωρίς κείμενο το μήνυμα δεν ετοιμάζεται', () => {
   const noMail = mail.prepareUserMessage({
     actor: { ...actor, email: '' },

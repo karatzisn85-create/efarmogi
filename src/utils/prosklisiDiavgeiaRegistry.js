@@ -9,9 +9,8 @@ import { buildDiavgeiaApePreview } from './diavgeiaApeFetch';
 export const PROSKLISI_DIAVGEIA_STAGE = 'PROSKLISI';
 
 export function getProsklisiDiavgeiaOpenUrl(previewOrMeta) {
-  const ada = normalizeDiavgeiaAda(previewOrMeta?.ada);
-  return String(previewOrMeta?.documentUrl || '').trim()
-    || (ada ? `https://diavgeia.gov.gr/doc/${encodeURIComponent(ada)}` : '');
+  const ada = normalizeDiavgeiaAda(previewOrMeta?.ada || previewOrMeta?.adam);
+  return ada ? `https://diavgeia.gov.gr/decision/view/${encodeURIComponent(ada)}` : '';
 }
 
 /** @param {object|null} preview — από buildDiavgeiaApePreview ή IPC decision */
@@ -77,7 +76,7 @@ function normalizeProsklisiRegistryEntryForChain(entry) {
     source: entry.source || 'diavgeia',
     stage: entry.stage || PROSKLISI_DIAVGEIA_STAGE,
     stageLabel: entry.stageLabel || `${entry.roleLabel || 'Πρόσκληση'} (Διαύγεια)`,
-    openUrl: entry.openUrl || getProsklisiDiavgeiaOpenUrl(entry),
+    openUrl: getProsklisiDiavgeiaOpenUrl({ ada }),
   };
 }
 

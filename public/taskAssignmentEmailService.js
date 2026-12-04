@@ -391,8 +391,8 @@ function buildSubject(appName, kind, workspaceTitle, mailToken, markerKind) {
   let base = `${prefix} · Δοκιμαστική ειδοποίηση`;
   if (kind === 'created') base = `${prefix} · Νέος χώρος εργασίας · ${short}`;
   else if (kind === 'activity') base = `${prefix} · Νέα δραστηριότητα · ${short}`;
-  else if (kind === 'pending-created') base = `${prefix} · Νέα εκκρεμότητα · ${short}`;
-  else if (kind === 'pending-activity') base = `${prefix} · Νέα απάντηση σε εκκρεμότητα · ${short}`;
+  else if (kind === 'pending-created') base = `${prefix} · Εκκρεμότητα · ${short}`;
+  else if (kind === 'pending-activity') base = `${prefix} · Απάντηση · ${short}`;
   if (!mailToken) return base;
   return mailReply.appendMailMarker(base, mailToken, markerKind || 'w');
 }
@@ -414,6 +414,16 @@ function planWorkspaceSend(task, allUsers, emailConfig, options = {}) {
   });
   if (!recipients.length) return { send: false, reason: 'Δεν βρέθηκαν email παραληπτών' };
   return { send: true, recipients };
+}
+
+function mailReceiptFromSend(result) {
+  if (!result || result.skipped) return null;
+  const sent = Array.isArray(result.sentTo) ? result.sentTo.length : 0;
+  const failed = Array.isArray(result.errors) ? result.errors.length : 0;
+  const at = new Date().toISOString();
+  if (result.success && sent > 0 && failed === 0) return { status: 'delivered', at };
+  if (result.success && sent > 0) return { status: 'partial', at };
+  return { status: 'failed', at };
 }
 
 function emailResultForClient(result) {
@@ -620,13 +630,7 @@ function formatPendingWhen(iso) {
 function buildPendingNoteHtml(item) {
   const note = String(item && item.note || '').trim();
   if (!note) return '';
-  return `<div style="margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:0.08em;color:#4f46e5;">ΣΗΜΕΙΩΣΗ</div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0;">
-      <tr><td style="padding:14px 16px;background:#ffffff;border:1px dashed #a5b4fc;border-radius:12px;">
-        <div style="font-size:12px;line-height:1.45;color:#6366f1;">Γράφτηκε μαζί με την καταγραφή. Δεν είναι μήνυμα της συνομιλίας.</div>
-        <div style="margin-top:8px;font-size:16px;line-height:1.5;color:#0f172a;white-space:pre-wrap;">${escapeHtml(note)}</div>
-      </td></tr>
-    </table>`;
+  return `<div style="margin:14px 0 0;font-size:15px;line-height:1.5;color:#334155;white-space:pre-wrap;">${escapeHtml(note)}</div>`;
 }
 
 function filesForLatestPendingMessage(item) {
@@ -699,42 +703,33 @@ function buildPendingThreadHtml(item, allUsers, fileMail) {
   const blocks = [];
   const attachedNames = new Set((fileMail && fileMail.attached || []).map((file) => file.filename));
   const skippedNames = new Set(fileMail && fileMail.skipped || []);
-  if (!thread.length) {
-    return '<p style="margin:0;color:#64748b;font-size:14px;line-height:1.5;">Δεν έχει γραφτεί μήνυμα.</p>';
-  }
+  if (!thread.length) return '';
   const start = Math.max(0, thread.length - 40);
   if (start > 0) {
-    blocks.push(`<p style="margin:0 0 10px;color:#64748b;font-size:12px;line-height:1.45;">Φαίνονται τα ${thread.length - start} τελευταία μηνύματα, από το παλαιότερο προς το νεότερο. Τα παλαιότερα είναι μέσα στην εφαρμογή.</p>`);
+    blocks.push('<p style="margin:0 0 8px;color:#94a3b8;font-size:12px;line-height:1.45;">Παλαιότερα μηνύματα υπάρχουν στην εφαρμογή.</p>');
   }
   thread.slice(start).forEach((row, index, list) => {
     const latest = index === list.length - 1;
-    const who = formatUserLabel(allUsers, row.author);
+    const who = row.authorName ? escapeHtml(row.authorName) : formatUserLabel(allUsers, row.author);
     const when = formatPendingWhen(row.at);
-    const via = row.via === 'email' ? 'από email' : 'από την εφαρμογή';
+    const via = row.via === 'email' ? 'από email' : '';
     const text = String(row.text || '').trim();
     const shown = text.length > 4000 ? `${text.slice(0, 3997)}…` : text;
     const files = (row.files || []).filter(Boolean);
     const fileLine = files.length
-      ? `<div style="margin-top:8px;font-size:13px;line-height:1.45;color:#4338ca;">${files.map((name) => {
-          if (attachedNames.has(name)) return `Συνημμένο σε αυτό το email: ${escapeHtml(name)}`;
-          if (skippedNames.has(name)) return `Δεν στάλθηκε το αρχείο (πολύ μεγάλο ή μη επιτρεπτό): ${escapeHtml(name)}`;
-          return `Αρχείο: ${escapeHtml(name)}`;
+      ? `<div style="margin-top:6px;font-size:13px;line-height:1.45;color:#4338ca;">${files.map((name) => {
+          if (attachedNames.has(name)) return `Συνημμένο: ${escapeHtml(name)}`;
+          if (skippedNames.has(name)) return `Δεν εστάλη: ${escapeHtml(name)}`;
+          return escapeHtml(name);
         }).join('<br>')}</div>`
       : '';
-    const bg = latest ? '#eef2ff' : '#ffffff';
-    const border = latest ? '#c7d2fe' : '#e2e8f0';
-    const fresh = latest
-      ? '<div style="margin-bottom:6px;"><span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#4f46e5;color:#ffffff;font-size:10px;font-weight:700;letter-spacing:0.04em;">ΤΕΛΕΥΤΑΙΟ</span></div>'
-      : '';
-    blocks.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px;">
-      <tr><td style="padding:12px 14px;background:${bg};border:1px solid ${border};border-radius:14px;">
-        ${fresh}
-        <div style="font-size:13px;font-weight:700;color:#4338ca;line-height:1.4;">${who}</div>
-        <div style="margin-top:2px;font-size:11px;color:#64748b;">${[when, via].filter(Boolean).map((part) => escapeHtml(part)).join(' · ')}</div>
-        ${shown ? `<div style="margin-top:8px;font-size:15px;line-height:1.5;color:#0f172a;white-space:pre-wrap;">${escapeHtml(shown)}</div>` : ''}
+    const edge = latest ? 'border-left:3px solid #4f46e5;padding-left:12px;' : '';
+    blocks.push(`<div style="padding:12px 0;border-top:1px solid #e2e8f0;${edge}">
+        <div style="font-size:13px;font-weight:700;color:#312e81;line-height:1.4;">${who}</div>
+        <div style="margin-top:2px;font-size:12px;color:#94a3b8;">${[when, via].filter(Boolean).map((part) => escapeHtml(part)).join(' · ')}</div>
+        ${shown ? `<div style="margin-top:6px;font-size:15px;line-height:1.5;color:#0f172a;white-space:pre-wrap;">${escapeHtml(shown)}</div>` : ''}
         ${fileLine}
-      </td></tr>
-    </table>`);
+      </div>`);
   });
   return blocks.join('');
 }
@@ -745,60 +740,29 @@ function buildPendingEmailHtml({ appName, item, allUsers, actor, kind, fileMail 
   const logoBlock = logoAvailable
     ? `<img src="cid:${LOGO_CID}" alt="${name}" style="display:block;max-height:40px;max-width:160px;width:auto;height:auto;border:0;" />`
     : `<span style="font-size:18px;font-weight:800;color:#1e1b4b;">${name}</span>`;
-  const isActivity = kind === 'activity';
-  const headline = isActivity ? 'Νέο μήνυμα στην εκκρεμότητα' : 'Σε έβαλαν σε μια εκκρεμότητα';
-  const lead = isActivity
-    ? 'Γράφτηκε νέο μήνυμα σε αυτή την εκκρεμότητα.'
-    : 'Καταγράφηκε μια εκκρεμότητα και σε αφορά.';
   const due = item && item.dueDate
     ? escapeHtml(String(item.dueDate).split('-').reverse().join('/'))
     : '';
   const who = formatUserLabel(allUsers, actor);
   const mailFiles = fileMail || (kind === 'activity' ? collectPendingMailFiles(item) : { attached: [], skipped: [] });
+  const threadHtml = buildPendingThreadHtml(item, allUsers, mailFiles);
+  const token = item && item.mailToken
+    ? `<p style="margin:10px 0 0;font-size:12px;line-height:1.45;color:#94a3b8;">Κωδικός συνομιλίας: ${escapeHtml(String(item.mailToken))}</p>
+              <div style="display:none;max-height:0;overflow:hidden;font-size:0;line-height:0;color:transparent;">[EH-p-${escapeHtml(String(item.mailToken).toLowerCase())}]</div>`
+    : '';
   return `<!DOCTYPE html><html lang="el"><head><meta charset="utf-8"></head>
-<body style="margin:0;padding:0;background:#eef2ff;font-family:Arial,Helvetica,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2ff;padding:28px 12px;">
+<body style="margin:0;padding:0;background:#f8fafc;font-family:Arial,Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;padding:24px 12px;">
     <tr><td align="center">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #e0e7ff;">
-        <tr><td style="height:6px;background:#4f46e5;font-size:0;line-height:0;">&nbsp;</td></tr>
-        <tr><td style="padding:18px 26px 14px;background:#ffffff;border-bottom:1px solid #e0e7ff;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-            <td style="vertical-align:middle;">${logoBlock}</td>
-            <td align="right" style="vertical-align:middle;color:#4f46e5;font-size:12px;font-weight:700;letter-spacing:0.06em;">ΕΚΚΡΕΜΟΤΗΤΑ</td>
-          </tr></table>
-        </td></tr>
-        <tr><td style="padding:26px 26px 8px 26px;">
-          <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#64748b;">${escapeHtml(lead)}</p>
-          <h1 style="margin:0 0 16px;font-size:22px;line-height:1.35;color:#0f172a;">${escapeHtml(headline)}</h1>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
-            <tr><td style="padding:14px 16px;background:#f5f3ff;border-radius:14px;border-left:4px solid #4f46e5;">
-              <div style="font-size:11px;font-weight:700;letter-spacing:0.05em;color:#6366f1;">ΤΙ ΝΑ ΘΥΜΑΜΑΙ</div>
-              <div style="margin-top:4px;font-size:18px;font-weight:700;line-height:1.4;color:#0f172a;">${escapeHtml(item && item.title || '')}</div>
-              <div style="margin-top:8px;font-size:13px;line-height:1.45;color:#4338ca;">Από ${who}${due ? ` · Προθεσμία ${due}` : ''}</div>
-            </td></tr>
-          </table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e2e8f0;">
+        <tr><td style="padding:18px 24px 0;">${logoBlock}</td></tr>
+        <tr><td style="padding:16px 24px 22px;">
+          <h1 style="margin:0;font-size:22px;line-height:1.35;color:#0f172a;">${escapeHtml(item && item.title || '')}</h1>
+          <p style="margin:6px 0 0;font-size:13px;line-height:1.45;color:#64748b;">${who}${due ? ` · ${due}` : ''}</p>
           ${buildPendingNoteHtml(item)}
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;background:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;">
-            <tr><td style="padding:14px 16px 4px;">
-              <div style="font-size:12px;font-weight:800;letter-spacing:0.08em;color:#312e81;">ΣΥΝΟΜΙΛΙΑ</div>
-              <div style="margin-top:3px;font-size:12px;line-height:1.45;color:#64748b;">Μόνο τα μηνύματα. Το τελευταίο ξεχωρίζει.</div>
-            </td></tr>
-            <tr><td style="padding:10px 14px 14px;">
-              ${buildPendingThreadHtml(item, allUsers, mailFiles)}
-            </td></tr>
-          </table>
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 4px;">
-            <tr><td style="padding:12px 2px 0;border-top:1px solid #e2e8f0;">
-              <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:#94a3b8;">ΠΩΣ ΣΥΝΕΧΙΖΕΙΣ</div>
-              <div style="margin-top:8px;font-size:13px;line-height:1.5;color:#475569;"><span style="font-weight:700;color:#312e81;">Από το email.</span> Απάντησε σε αυτό το μήνυμα. Η απάντηση και τα συνημμένα μπαίνουν στη συνομιλία και οι υπόλοιποι ενημερώνονται.</div>
-              <div style="margin-top:6px;font-size:13px;line-height:1.5;color:#475569;"><span style="font-weight:700;color:#312e81;">Από την εφαρμογή.</span> Το ίδιο γίνεται στην οθόνη Εκκρεμότητες του ${name}. Ό,τι γραφτεί εκεί φαίνεται και εδώ.</div>
-              ${item && item.mailToken ? `<div style="margin-top:10px;font-size:12px;line-height:1.45;color:#64748b;">Κωδικός συνομιλίας: <span style="font-weight:700;color:#312e81;">${escapeHtml(String(item.mailToken))}</span>. Μην τον σβήνεις αν απαντήσεις: από αυτόν βρίσκεται η σωστή εκκρεμότητα.</div>
-              <div style="display:none;max-height:0;overflow:hidden;font-size:0;line-height:0;color:transparent;">[EH-p-${escapeHtml(String(item.mailToken).toLowerCase())}]</div>` : ''}
-            </td></tr>
-          </table>
-        </td></tr>
-        <tr><td style="padding:14px 26px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;">
-          <p style="margin:0;font-size:11px;line-height:1.5;color:#94a3b8;text-align:center;">Αυτόματη ειδοποίηση · ${name}</p>
+          ${threadHtml ? `<div style="margin-top:16px;">${threadHtml}</div>` : ''}
+          <p style="margin:18px 0 0;font-size:13px;line-height:1.5;color:#64748b;">Απάντησε σε αυτό το email για να συνεχίσει η συνομιλία.</p>
+          ${token}
         </td></tr>
       </table>
     </td></tr>
@@ -818,10 +782,32 @@ async function sendPendingNoticeEmail(item, allUsers, emailConfig, options = {})
       onlyUsernames: options.onlyUsernames
     }
   );
-  if (!recipients.length) return { skipped: true, reason: 'Δεν βρέθηκαν email παραληπτών' };
+  const externalRows = Array.isArray(options.onlyExternalEmails)
+    ? options.onlyExternalEmails
+    : (options.onlyUsernames ? [] : (item.externalRecipients || []));
+  const excludedNames = new Set(
+    (options.excludeUsernames || [item.createdBy]).map((name) => String(name || '').trim().toLowerCase()).filter(Boolean)
+  );
+  const excludedOwnMail = new Set();
+  (allUsers || []).forEach((user) => {
+    const key = String(user && user.username || '').trim().toLowerCase();
+    const email = String(user && user.email || '').trim().toLowerCase();
+    if (key && excludedNames.has(key) && email.includes('@')) excludedOwnMail.add(email);
+  });
+  const seenMail = new Set(recipients.map((address) => String(address || '').toLowerCase()));
+  externalRows.forEach((row) => {
+    const email = String((row && row.email) || row || '').trim();
+    const key = email.toLowerCase();
+    if (!email.includes('@') || seenMail.has(key) || excludedOwnMail.has(key)) return;
+    seenMail.add(key);
+    recipients.push(email);
+  });
+  const blockedMail = new Set((options.excludeEmails || []).map((address) => String(address || '').trim().toLowerCase()).filter(Boolean));
+  const delivered = recipients.filter((address) => !blockedMail.has(String(address || '').trim().toLowerCase()));
+  if (!delivered.length) return { skipped: true, reason: 'Δεν βρέθηκαν email παραληπτών' };
   const appName = getAppDisplayName(emailConfig);
-  const actor = options.actorUsername || item.createdBy;
-  const fileMail = kind === 'activity'
+  const actor = options.actorLabel || options.actorUsername || item.createdBy;
+  const fileMail = (kind === 'activity' || (Array.isArray(options.fileIds) && options.fileIds.length))
     ? collectPendingMailFiles(item, options.fileIds)
     : { attached: [], skipped: [] };
   const html = buildPendingEmailHtml({
@@ -834,7 +820,7 @@ async function sendPendingNoticeEmail(item, allUsers, emailConfig, options = {})
   });
   const subjectKind = kind === 'activity' ? 'pending-activity' : 'pending-created';
   const result = await sendToAll(
-    recipients,
+    delivered,
     buildSubject(appName, subjectKind, item.title, '', 'p'),
     html,
     emailConfig,
@@ -901,6 +887,7 @@ module.exports = {
   collectPendingMailFiles,
   planWorkspaceSend,
   emailResultForClient,
+  mailReceiptFromSend,
   getRecipientEmails,
   getGmailAuth
 };

@@ -122,7 +122,10 @@ function createInboundReplyPoller(deps) {
       ? pendingSvc && deps.loadUsers ? deps.loadUsers() : []
       : deps.loadUsers ? deps.loadUsers() : [];
     const author = (users || []).find((u) => mailReply.normalizeEmail(u.email) === mailReply.normalizeEmail(from));
-    if (!author) return { skipped: 'sender' };
+    const externalAuthor = route === 'pending'
+      ? (target.externalRecipients || []).find((row) => mailReply.normalizeEmail(row && row.email) === mailReply.normalizeEmail(from))
+      : null;
+    if (!author && !externalAuthor) return { skipped: 'sender' };
 
     const plain = mailReply.stripConversationCode(
       mailReply.stripQuotedReply(parsed.text || mailReply.htmlToText(parsed.html || ''))
@@ -146,7 +149,8 @@ function createInboundReplyPoller(deps) {
     const payload = {
       token: route === 'pending' ? (kind === 'p' ? token : target.mailToken) : (kind === 'w' ? token : target.mailToken),
       referencedIds,
-      authorUsername: author.username,
+      authorUsername: author ? author.username : '',
+      replyEmail: from,
       text: plain,
       newFiles: tempFiles,
       emailMessageId: messageId
@@ -162,9 +166,11 @@ function createInboundReplyPoller(deps) {
     if (route === 'pending' && typeof onPendingReply === 'function') {
       onPendingReply({
         itemId: target.id,
-        authorUsername: author.username,
+        authorUsername: author ? author.username : '',
+        authorEmail: from,
+        commentId: result.commentId,
         title: target.title,
-        authorName: result.authorName || author.fullName || author.username
+        authorName: result.authorName || (author && (author.fullName || author.username)) || (externalAuthor && externalAuthor.name) || from
       });
     }
     if (route === 'task' && typeof onTaskReply === 'function') {

@@ -175,8 +175,16 @@ function KhmdhsDocumentRegistryChainView({
                 data-testid={`khmdhs-registry-view-${entry.adam}`}
                 disabled={!!viewingAdam}
                 onClick={async () => {
-                  if (entry.source === 'diavgeia' && entry.openUrl) {
-                    const res = await window.electronAPI.invoke('open-external-url', { url: entry.openUrl });
+                  if (entry.source === 'diavgeia') {
+                    const ada = String(entry.ada || entry.adam || '').trim();
+                    const url = ada
+                      ? `https://diavgeia.gov.gr/decision/view/${encodeURIComponent(ada)}`
+                      : String(entry.openUrl || '').trim();
+                    if (!url) {
+                      showToast('Δεν υπάρχει σύνδεσμος προβολής για αυτή την πράξη.', 'error');
+                      return;
+                    }
+                    const res = await window.electronAPI.invoke('open-external-url', { url });
                     if (res?.success === false && res?.error) showToast(res.error, 'error');
                     return;
                   }
@@ -191,7 +199,7 @@ function KhmdhsDocumentRegistryChainView({
                     setViewingAdam('');
                   }
                 }}
-                title="Άνοιγμα PDF από ΚΗΜΔΗΣ"
+                title={entry.source === 'diavgeia' ? 'Προβολή στη Διαύγεια' : 'Άνοιγμα PDF από ΚΗΜΔΗΣ'}
               >
                 {viewingAdam === String(entry.adam || '').trim() ? 'Αναμονή…' : 'Προβολή'}
               </ViewBtn>

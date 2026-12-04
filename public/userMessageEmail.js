@@ -212,7 +212,18 @@ function classifyAttachment(file) {
   return { ok: true, file: { name, kind, bytes, inline } };
 }
 
-function prepareUserMessage({ actor, users, recipientUsernames, subject, body, files }) {
+function catalogPeople(catalogContacts) {
+  const byEmail = new Map();
+  (Array.isArray(catalogContacts) ? catalogContacts : []).forEach((row) => {
+    const email = validEmail(row && row.email);
+    if (!email) return;
+    const fullName = String((row && row.name) || '').trim() || email;
+    byEmail.set(email.toLowerCase(), { username: '', fullName, email });
+  });
+  return byEmail;
+}
+
+function prepareUserMessage({ actor, users, recipientUsernames, externalEmails, catalogContacts, subject, body, files }) {
   if (!actor || !isEligible(actor)) {
     return { ok: false, error: 'Για να στείλεις μήνυμα χρειάζεται email στον λογαριασμό σου.' };
   }
@@ -223,14 +234,31 @@ function prepareUserMessage({ actor, users, recipientUsernames, subject, body, f
       .filter(Boolean),
   );
   wanted.delete(sender.username.toLowerCase());
-  if (!wanted.size) {
-    return { ok: false, error: 'Επίλεξε τουλάχιστον έναν παραλήπτη.' };
-  }
   const chosen = (Array.isArray(users) ? users : []).filter((user) => (
     wanted.has(String(user.username || '').trim().toLowerCase())
   ));
-  if (chosen.length !== wanted.size || chosen.some((user) => !isEligible(user))) {
+  if (wanted.size && (chosen.length !== wanted.size || chosen.some((user) => !isEligible(user)))) {
     return { ok: false, error: 'Κάποιος από τους παραλήπτες δεν μπορεί να λάβει email.' };
+  }
+  const knownExternal = catalogPeople(catalogContacts);
+  const externalChosen = [];
+  const seenExternal = new Set();
+  for (const raw of (Array.isArray(externalEmails) ? externalEmails : [])) {
+    const email = validEmail(raw);
+    if (!email) {
+      return { ok: false, error: 'Κάποιος από τον εξωτερικό κατάλογο δεν μπορεί να λάβει email.' };
+    }
+    const key = email.toLowerCase();
+    if (seenExternal.has(key)) continue;
+    seenExternal.add(key);
+    const row = knownExternal.get(key);
+    if (!row) {
+      return { ok: false, error: 'Κάποιος από τον εξωτερικό κατάλογο δεν μπορεί να λάβει email.' };
+    }
+    externalChosen.push(row);
+  }
+  if (!chosen.length && !externalChosen.length) {
+    return { ok: false, error: 'Επίλεξε τουλάχιστον έναν παραλήπτη.' };
   }
   const cleanSubject = String(subject || '').trim().replace(/\s+/g, ' ');
   if (!cleanSubject) return { ok: false, error: 'Γράψε θέμα.' };
@@ -258,7 +286,7 @@ function prepareUserMessage({ actor, users, recipientUsernames, subject, body, f
     prepared.push(checked.file);
   }
 
-  const recipients = chosen.map(personFromUser);
+  const recipients = [...chosen.map(personFromUser), ...externalChosen];
   const participants = [sender, ...recipients];
   const delivery = uniquePeople(participants);
   const replyTo = delivery.map(replyAddress).join(', ');

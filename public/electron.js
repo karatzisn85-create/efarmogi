@@ -51,6 +51,7 @@ const {
   sendTestEmail,
   sendPendingNoticeEmail,
   emailResultForClient,
+  mailReceiptFromSend,
   buildLogoAttachment,
   buildAppOpenPromptHtml,
   getAppDisplayName,
@@ -689,18 +690,25 @@ function ensureInboundReplyPoller() {
     loadUsers,
     getPendingService: () => getPendingItemsService(),
     getTaskService: () => getTaskAssignmentService(),
-    onPendingReply: ({ itemId, authorUsername, title, authorName }) => {
+    onPendingReply: ({ itemId, authorUsername, authorEmail, title, authorName, commentId }) => {
+      const tell = (payload) => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        mainWindow.webContents.send('pending-items-changed', payload || {});
+      };
+      let pendingMail = Promise.resolve();
       try {
         const raw = itemId && getPendingItemsService() ? getPendingItemsService().readItem(itemId) : null;
         if (raw) {
-          deliverPendingEmail(raw, {
+          pendingMail = deliverPendingEmail(raw, {
             kind: 'activity',
-            actorUsername: authorUsername,
-            excludeUsernames: [authorUsername]
+            actorUsername: authorUsername || undefined,
+            actorLabel: authorName || undefined,
+            excludeUsernames: authorUsername ? [authorUsername] : [],
+            excludeEmails: authorEmail ? [authorEmail] : [],
+            commentId
           }).catch(() => {});
         }
       } catch { /* η απάντηση έχει ήδη γραφτεί στη συνομιλία */ }
-      if (!mainWindow || mainWindow.isDestroyed()) return;
       let message = '';
       try {
         const pendingCore = require('../app/core/pendingItems');
@@ -711,7 +719,8 @@ function ensureInboundReplyPoller() {
           message = `${authorName} απάντησε με email στην εκκρεμότητα «${title}».`;
         }
       } catch { /* η λίστα ανανεώνεται και χωρίς μήνυμα */ }
-      mainWindow.webContents.send('pending-items-changed', message ? { message } : {});
+      tell(message ? { message } : {});
+      pendingMail.then(() => tell({}));
     },
     onTaskReply: ({ taskId }) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -3786,6 +3795,16 @@ async function deliverPendingEmail(item, options) {
         timestamp: emailResult.updatedLastEmailSentAt || null
       });
     }
+    const receipt = mailReceiptFromSend(emailResult);
+    if (svc && receipt) {
+      svc.recordMailReceipt({
+        itemId: item.id,
+        kind: options && options.kind,
+        commentId: options && options.commentId,
+        fileIds: options && options.kind === 'created' ? [] : (options && options.fileIds),
+        receipt
+      });
+    }
     logWorkspaceEmailOutcome(options && options.kind === 'activity' ? 'pending-activity' : 'pending-created', emailResult);
     return emailResultForClient(emailResult);
   } catch (e) {
@@ -3838,8 +3857,32 @@ ipcMain.handle('create-pending-item', async (_event, { actingUsername, payload }
     if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
     const result = svc.createItem({ actingUsername: auth.username, payload: payload || {} });
     if (result.success && result.item) {
+      const incoming = Array.isArray(payload?.newFiles) ? payload.newFiles : [];
+      let fileIds = [];
+      if (incoming.length) {
+        try {
+          const added = svc.addFiles({
+            actingUsername: auth.username,
+            itemId: result.item.id,
+            newFiles: incoming
+          });
+          if (added?.success) {
+            result.item = added.item || result.item;
+            if (Array.isArray(added.failed) && added.failed.length) result.failed = added.failed;
+            fileIds = ((added.item && added.item.files) || []).map((file) => file && file.id).filter(Boolean);
+          } else {
+            result.fileError = added?.error || 'Τα αρχεία δεν αποθηκεύτηκαν';
+            if (Array.isArray(added?.failed) && added.failed.length) result.failed = added.failed;
+          }
+        } catch {
+          result.fileError = 'Τα αρχεία δεν αποθηκεύτηκαν';
+        }
+      }
       const raw = svc.readItem(result.item.id);
-      result.email = await deliverPendingEmail(raw, { kind: 'created' });
+      result.email = await deliverPendingEmail(raw, {
+        kind: 'created',
+        fileIds: fileIds.length ? fileIds : undefined
+      });
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('pending-items-changed', {});
       }
@@ -3857,11 +3900,14 @@ ipcMain.handle('update-pending-item', async (_event, { actingUsername, itemId, p
     const svc = getPendingItemsService();
     if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
     const result = svc.updateItem({ actingUsername: auth.username, itemId, payload: payload || {} });
-    if (result.success && result.addedParticipants && result.addedParticipants.length) {
+    const addedUsers = result.addedParticipants || [];
+    const addedExternal = result.addedExternal || [];
+    if (result.success && (addedUsers.length || addedExternal.length)) {
       const raw = svc.readItem(result.item.id);
       result.email = await deliverPendingEmail(raw, {
-        kind: 'created',
-        onlyUsernames: result.addedParticipants
+        kind: 'added',
+        onlyUsernames: addedUsers,
+        onlyExternalEmails: addedExternal
       });
     }
     return result;
@@ -3935,7 +3981,8 @@ ipcMain.handle('add-pending-item-comment', async (_event, { actingUsername, item
         kind: 'activity',
         actorUsername: auth.username,
         messageText: text,
-        excludeUsernames: [auth.username]
+        excludeUsernames: [auth.username],
+        commentId: result.commentId
       });
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('pending-items-changed', {});
@@ -5923,7 +5970,12 @@ ipcMain.handle('list-user-message-recipients', async (_event, { actingUsername }
   if (!actor) return { success: false, error: 'Δεν είστε συνδεδεμένοι στο σύστημα' };
   const userMessage = require('./userMessageEmail');
   const listed = userMessage.listRecipients(loadUsers(), actor);
-  return { success: true, me: listed.me, recipients: listed.recipients };
+  let external = [];
+  if (dataDir) {
+    const catalog = require('./externalEmailCatalog').listContacts(dataDir);
+    if (catalog.success) external = catalog.contacts || [];
+  }
+  return { success: true, me: listed.me, recipients: listed.recipients, external };
 });
 
 ipcMain.handle('open-user-message-files', async () => {
@@ -5955,10 +6007,20 @@ ipcMain.handle('send-user-message-email', async (_event, payload = {}) => {
       files.push(checked.file);
     }
     const userMessage = require('./userMessageEmail');
+    const externalEmails = Array.isArray(payload.externalEmails) ? payload.externalEmails : [];
+    let catalogContacts = [];
+    if (externalEmails.length) {
+      if (!dataDir) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+      const catalog = require('./externalEmailCatalog').listContacts(dataDir);
+      if (!catalog.success) return { success: false, error: catalog.error || 'Ο εξωτερικός κατάλογος δεν διαβάζεται' };
+      catalogContacts = catalog.contacts || [];
+    }
     const prepared = userMessage.prepareUserMessage({
       actor,
       users: loadUsers(),
       recipientUsernames: payload.recipientUsernames,
+      externalEmails,
+      catalogContacts,
       subject: payload.subject,
       body: payload.body,
       files,
@@ -17653,6 +17715,7 @@ const calendarConfigService = require('./calendarConfigService');
 const calendarCustomEventsService = require('./calendarCustomEventsService');
 const procurementCalendarReminderService = require('./procurementCalendarReminderService');
 const municipalUnitsConfigService = require('./municipalUnitsConfigService');
+const externalEmailCatalog = require('./externalEmailCatalog');
 const { migrateProposalFileGroups } = require('./orimanthiFileCategoriesHelper');
 const orimanthiProjectCategoriesHelper = require('./orimanthiProjectCategoriesHelper');
 
@@ -19410,6 +19473,76 @@ ipcMain.handle('get-municipal-units-config', async () => {
   } catch (e) {
     logger.error('get-municipal-units-config error:', e.message);
     return { success: false, error: e.message };
+  }
+});
+
+function requireExternalEmailAdmin(actingUsername) {
+  const auth = resolveTaskActingUser(actingUsername);
+  if (!auth.ok) return auth;
+  if (!isSuperAdminUser(auth.username)) {
+    return { ok: false, error: 'Δεν έχετε δικαίωμα' };
+  }
+  return auth;
+}
+
+ipcMain.handle('list-external-emails', async (_event, { actingUsername } = {}) => {
+  const auth = requireExternalEmailAdmin(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error, contacts: [] };
+  try {
+    if (!dataDir) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων', contacts: [] };
+    return externalEmailCatalog.listContacts(dataDir);
+  } catch (error) {
+    return { success: false, error: error.message, contacts: [] };
+  }
+});
+
+ipcMain.handle('save-external-email', async (_event, { actingUsername, contact } = {}) => {
+  const auth = requireExternalEmailAdmin(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    if (!dataDir) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const result = externalEmailCatalog.saveContact(dataDir, contact || {});
+    if (result.success && result.contact) {
+      const actor = findUserByUsername(auth.username);
+      logAuditAction({
+        type: contact && contact.id ? 'update' : 'create',
+        entityType: 'externalEmail',
+        entityId: result.contact.id,
+        entityTitle: result.contact.name,
+        userFullName: actor?.fullName || auth.username,
+        userRole: actor?.role || 'SUPERADMIN',
+        details: `${result.contact.name} · ${result.contact.email}`
+      });
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('delete-external-email', async (_event, { actingUsername, id } = {}) => {
+  const auth = requireExternalEmailAdmin(actingUsername);
+  if (!auth.ok) return { success: false, error: auth.error };
+  try {
+    if (!dataDir) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
+    const before = externalEmailCatalog.listContacts(dataDir);
+    const existing = (before.contacts || []).find((row) => row.id === id);
+    const result = externalEmailCatalog.deleteContact(dataDir, id);
+    if (result.success) {
+      const actor = findUserByUsername(auth.username);
+      logAuditAction({
+        type: 'delete',
+        entityType: 'externalEmail',
+        entityId: id,
+        entityTitle: existing?.name || '',
+        userFullName: actor?.fullName || auth.username,
+        userRole: actor?.role || 'SUPERADMIN',
+        details: existing ? `${existing.name} · ${existing.email}` : String(id || '')
+      });
+    }
+    return result;
+  } catch (error) {
+    return { success: false, error: error.message };
   }
 });
 

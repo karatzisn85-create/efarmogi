@@ -132,7 +132,11 @@
       item && item.note,
       item && item.createdBy,
       item && item.creatorName
-    ].concat(item && item.participants || []).concat(item && item.participantNames || []).concat(comments).concat(fileNames).join(' '));
+    ].concat(item && item.participants || []).concat(item && item.participantNames || []).concat(
+      (item && item.externalRecipients || []).map(function (row) {
+        return [row && row.name, row && row.email].filter(Boolean).join(' ');
+      })
+    ).concat(comments).concat(fileNames).join(' '));
     return blob.indexOf(q) !== -1;
   }
 
@@ -143,6 +147,7 @@
       rows.push({
         at: comment.createdAt || '',
         author: comment.author || '',
+        authorName: comment.authorName || '',
         text: comment.text || '',
         via: comment.via === 'email' ? 'email' : 'app',
         files: (comment.files || []).map(function (file) { return file && file.name; }).filter(Boolean)
