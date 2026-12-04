@@ -196,7 +196,7 @@ export default function KhmdhsSessionLockOverlay({
   useEffect(() => {
     if (!open || !ipcRenderer?.on) return undefined;
     const unsubTick = ipcRenderer.on('khmdhs-idle-shutdown-tick', (payload) => {
-      if (!payload) return;
+      if (!payload || payload.purpose === 'backup') return;
       setTickCountdown({
         remainingSec: Number(payload.remainingSec) || 0,
         shutdownScheduled: !!payload.shutdownScheduled,

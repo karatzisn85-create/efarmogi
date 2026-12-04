@@ -3434,6 +3434,12 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
   const [publishedSubprojectIds, setPublishedSubprojectIds] = useState(new Set());
   const [portalLastExportedIds, setPortalLastExportedIds] = useState(new Set());
   const [isBackupManagerOpen, setIsBackupManagerOpen] = useState(false);
+  const [backupUiMinimized, setBackupUiMinimized] = useState(false);
+  const [backupRevealToken, setBackupRevealToken] = useState(0);
+  const openBackupManager = () => {
+    setBackupRevealToken((n) => n + 1);
+    setIsBackupManagerOpen(true);
+  };
   const [isAuditLogOpen, setIsAuditLogOpen] = useState(false);
   const [isProcurementCalendarOpen, setIsProcurementCalendarOpen] = useState(false);
   const [calendarFocusCustomEventId, setCalendarFocusCustomEventId] = useState(null);
@@ -3935,7 +3941,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
     || isSiteDiaryOpen
     || isMeletaiOpen
     || isStatisticsModalOpen
-    || isBackupManagerOpen
+    || (isBackupManagerOpen && !backupUiMinimized)
     || isDocumentTemplatesOpen
     || isUserManagementOpen
     || isReportsOpen
@@ -8066,7 +8072,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
               }}
               onAction={(itemId) => {
                 if (itemId === POST_SETUP_ITEM.EMAIL) setIsEmailSettingsOpen(true);
-                else if (itemId === POST_SETUP_ITEM.BACKUP) setIsBackupManagerOpen(true);
+                else if (itemId === POST_SETUP_ITEM.BACKUP) openBackupManager();
                 else if (itemId === POST_SETUP_ITEM.PORTAL) setIsPortalHubOpen(true);
               }}
             />
@@ -8095,7 +8101,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
                   {backupHasAny && backupDaysSince != null && (
                     <BackupDaysChip $onDeck>{backupDaysSince} ημ.</BackupDaysChip>
                   )}
-                  <BackupReminderBtn $onDeck type="button" onClick={() => setIsBackupManagerOpen(true)}>
+                  <BackupReminderBtn $onDeck type="button" onClick={openBackupManager}>
                     Δημιουργία τώρα
                   </BackupReminderBtn>
                 </BackupReminderBanner>
@@ -8820,7 +8826,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
             </CategoryHeader>
             <CategoryBody $open={expandedCategories.system}>
               {backupCatalog.showBackupButton(userRole) && (
-              <AdminButton data-user-guide="nav-backup" onClick={() => setIsBackupManagerOpen(true)}>
+              <AdminButton data-user-guide="nav-backup" onClick={openBackupManager}>
                 <AdminButtonIcon>💾</AdminButtonIcon>
                 Αντίγραφα Ασφαλείας
                 {backupReminderDue && <ReminderDot title="Χρειάζεται νέο αντίγραφο ασφαλείας" />}
@@ -9742,7 +9748,10 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
         <Suspense fallback={<LazyChunkFallback>Φόρτωση…</LazyChunkFallback>}>
           <BackupManager
             isOpen={isBackupManagerOpen}
+            onMinimizedChange={setBackupUiMinimized}
+            revealToken={backupRevealToken}
             onClose={() => {
+              setBackupUiMinimized(false);
               setIsBackupManagerOpen(false);
               refreshBackupStatus();
             }}

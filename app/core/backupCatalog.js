@@ -359,6 +359,22 @@
     return false;
   }
 
+  function backupBlockedByBatchMessage() {
+    return 'Εκτελείται μαζική ανανέωση. Περιμένετε να τελειώσει πριν ξεκινήσετε αντίγραφο ασφαλείας ή επαναφορά.';
+  }
+
+  function batchBlockedByBackupMessage() {
+    return 'Εκτελείται αντίγραφο ασφαλείας ή επαναφορά. Περιμένετε να τελειώσει πριν τη μαζική ανανέωση.';
+  }
+
+  /** Μην ακυρώνεις ήδη προγραμματισμένο σβήσιμο αν η νέα δουλειά δεν μπορεί καν να ξεκινήσει. */
+  function shutdownArmBlockedMessage(purpose, flags) {
+    var opts = flags || {};
+    if (purpose === 'backup' && opts.batchActive) return backupBlockedByBatchMessage();
+    if (purpose !== 'backup' && opts.backupActive) return batchBlockedByBackupMessage();
+    return '';
+  }
+
   return {
     BACKUP_REMINDER_DAYS: BACKUP_REMINDER_DAYS,
     showBackupButton: showBackupButton,
@@ -390,6 +406,9 @@
     isSkippedBackupEntry: isSkippedBackupEntry,
     selectBackupEntryNames: selectBackupEntryNames,
     summarizeBackupContents: summarizeBackupContents,
-    evaluateBackupCoverage: evaluateBackupCoverage
+    evaluateBackupCoverage: evaluateBackupCoverage,
+    backupBlockedByBatchMessage: backupBlockedByBatchMessage,
+    batchBlockedByBackupMessage: batchBlockedByBackupMessage,
+    shutdownArmBlockedMessage: shutdownArmBlockedMessage
   };
 });

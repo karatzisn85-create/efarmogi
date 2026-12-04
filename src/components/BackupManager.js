@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import styled, { keyframes } from 'styled-components';
 import { showConfirm } from '../utils/confirmModal';
 import { useToast } from './ToastProvider';
@@ -484,6 +485,181 @@ const PrimaryButton = styled.button`
   }
 `;
 
+const ChoiceStack = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+`;
+
+const ChoiceButton = styled.button`
+  text-align: left;
+  border: 1.5px solid ${props => (props.$leave ? '#6d28d9' : '#059669')};
+  background: ${props => (props.$leave ? '#f5f3ff' : '#ecfdf5')};
+  color: #1e293b;
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+  font-family: inherit;
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+  }
+`;
+
+const ChoiceTitle = styled.div`
+  font-weight: 700;
+  font-size: 1rem;
+  color: ${props => (props.$leave ? '#5b21b6' : '#047857')};
+`;
+
+const ChoiceHint = styled.div`
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: #475569;
+`;
+
+const GhostHeaderButton = styled.button`
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 1rem;
+  font-family: inherit;
+
+  &:hover { background: rgba(255, 255, 255, 0.3); }
+`;
+
+const spin = keyframes`
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+`;
+
+const LiveDock = styled.div`
+  position: fixed;
+  right: 24px;
+  bottom: 154px;
+  z-index: 80000;
+  width: min(420px, calc(100vw - 110px));
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem 0.8rem 0.65rem;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #fff;
+  box-shadow: 0 16px 40px rgba(5, 150, 105, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+`;
+
+const LiveDockMain = styled.button`
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+`;
+
+const LiveDockSpin = styled.span`
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255,255,255,0.16);
+  font-size: 1.05rem;
+  animation: ${spin} 1.1s linear infinite;
+`;
+
+const LiveDockCopy = styled.div`
+  flex: 1;
+  min-width: 0;
+`;
+
+const LiveDockTitle = styled.div`
+  font-size: 0.72rem;
+  font-weight: 800;
+`;
+
+const LiveDockLine = styled.div`
+  margin-top: 0.12rem;
+  font-size: 0.74rem;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+`;
+
+const LiveDockPct = styled.div`
+  flex-shrink: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+`;
+
+const LiveDockTrack = styled.div`
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.2);
+  overflow: hidden;
+`;
+
+const LiveDockFill = styled.div`
+  height: 100%;
+  width: ${props => Math.max(0, Math.min(100, props.$pct || 0))}%;
+  background: #fff;
+  border-radius: 999px;
+`;
+
+const LiveDockCancel = styled.button`
+  align-self: flex-end;
+  border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  border-radius: 8px;
+  padding: 0.28rem 0.7rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  &:hover { background: rgba(255,255,255,0.2); }
+`;
+
+const IdleOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  z-index: 160000;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+`;
+
+const IdleBox = styled.div`
+  width: min(440px, 100%);
+  background: #fff;
+  border-radius: 16px;
+  padding: 1.4rem 1.3rem 1.2rem;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.28);
+`;
+
 const SecondaryButton = styled.button`
   background: #6c757d;
   color: white;
@@ -501,7 +677,20 @@ const SecondaryButton = styled.button`
   }
 `;
 
-function BackupManager({ isOpen, onClose, currentUser }) {
+function describeBackupProgress(progress) {
+  const p = progress || {};
+  const hasBytes = p.totalBytes > 0;
+  const bytePct = hasBytes ? Math.min(100, (p.bytes / p.totalBytes) * 100) : 0;
+  const isFinalizing = p.phase === 'finalizing';
+  const isScanning = p.phase === 'scanning' || (!hasBytes && !p.bytes);
+  const showDeterminate = hasBytes && !isFinalizing;
+  let label = 'Συμπίεση δεδομένων…';
+  if (isFinalizing) label = 'Οριστικοποίηση και έλεγχος…';
+  else if (isScanning) label = 'Ανάλυση δεδομένων…';
+  return { label, bytePct, showDeterminate };
+}
+
+function BackupManager({ isOpen, onClose, currentUser, onMinimizedChange, revealToken = 0 }) {
   const { showToast } = useToast();
   const actingUsername = currentUser?.username;
   const userRole = currentUser?.role;
@@ -512,12 +701,39 @@ function BackupManager({ isOpen, onClose, currentUser }) {
   const [backups, setBackups] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isBackupInProgress, setIsBackupInProgress] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [holdDock, setHoldDock] = useState(false);
+  const [dockOutcome, setDockOutcome] = useState(null);
+  const [batchBlocksBackup, setBatchBlocksBackup] = useState(false);
+  const [idleShutdownArmed, setIdleShutdownArmed] = useState(false);
+  const [idleCountdown, setIdleCountdown] = useState(null);
   const [backupProgress, setBackupProgress] = useState(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [stalled, setStalled] = useState(false);
   const startRef = useRef(0);
   const lastProgressRef = useRef(0);
   const cancelledRef = useRef(false);
+  const minimizedRef = useRef(false);
+  const shutdownWantedRef = useRef(false);
+  const shutdownCommittedRef = useRef(false);
+  const armingShutdownRef = useRef(false);
+  const createInFlightRef = useRef(false);
+  const inProgressRef = useRef(false);
+  minimizedRef.current = minimized;
+  inProgressRef.current = isBackupInProgress;
+
+  useEffect(() => {
+    if (!revealToken) return;
+    setMinimized(false);
+    if (!inProgressRef.current) {
+      setHoldDock(false);
+      setDockOutcome(null);
+    }
+  }, [revealToken]);
+
+  useEffect(() => {
+    if (typeof onMinimizedChange === 'function') onMinimizedChange(!!minimized);
+  }, [minimized, onMinimizedChange]);
 
   const resetBackupUiState = () => {
     setIsBackupInProgress(false);
@@ -580,6 +796,45 @@ function BackupManager({ isOpen, onClose, currentUser }) {
     return () => {
       unsubProgress();
       unsubCompleted();
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || view !== 'create' || isBackupInProgress) return undefined;
+    let cancelled = false;
+    const check = () => {
+      ipcRenderer.invoke('check-khmdhs-batch-run', { actingUsername })
+        .then((res) => { if (!cancelled) setBatchBlocksBackup(!!res?.running); })
+        .catch(() => { /* ignore */ });
+    };
+    check();
+    const id = setInterval(check, 15000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, [isOpen, view, isBackupInProgress, actingUsername]);
+
+  useEffect(() => {
+    if (!isOpen || !ipcRenderer?.on) return undefined;
+    const unsubTick = ipcRenderer.on('khmdhs-idle-shutdown-tick', (payload) => {
+      if (!payload || payload.purpose !== 'backup') return;
+      setIdleCountdown({
+        remainingSec: Number(payload.remainingSec) || 0,
+        shutdownScheduled: !!payload.shutdownScheduled,
+      });
+    });
+    const unsubAbort = ipcRenderer.on('khmdhs-idle-shutdown-aborted', (payload) => {
+      if (payload && payload.purpose && payload.purpose !== 'backup') return;
+      if (payload?.replaced && armingShutdownRef.current) {
+        setIdleCountdown(null);
+        return;
+      }
+      shutdownWantedRef.current = false;
+      shutdownCommittedRef.current = false;
+      setIdleCountdown(null);
+      setIdleShutdownArmed(false);
+    });
+    return () => {
+      if (typeof unsubTick === 'function') unsubTick();
+      if (typeof unsubAbort === 'function') unsubAbort();
     };
   }, [isOpen]);
 
@@ -662,9 +917,22 @@ function BackupManager({ isOpen, onClose, currentUser }) {
     }
   };
   
+  const disarmShutdown = async () => {
+    if (!shutdownWantedRef.current || shutdownCommittedRef.current) return;
+    shutdownWantedRef.current = false;
+    setIdleShutdownArmed(false);
+    setIdleCountdown(null);
+    try {
+      await ipcRenderer.invoke('disarm-khmdhs-idle-shutdown', { actingUsername });
+    } catch (_e) { /* το παράθυρο ξεκλειδώνει ακόμα κι αν αποτύχει η ακύρωση σβησίματος */ }
+  };
+
   const handleCancelBackup = async ({ closeAfter = false } = {}) => {
     cancelledRef.current = true;
     resetBackupUiState();
+    setMinimized(false);
+    setHoldDock(false);
+    await disarmShutdown();
     try {
       await ipcRenderer.invoke('cancel-backup', { actingUsername });
     } catch (_e) { /* ακόμα κι αν αποτύχει το IPC, το UI ξεκλειδώνει */ }
@@ -676,16 +944,32 @@ function BackupManager({ isOpen, onClose, currentUser }) {
     }
   };
 
-  const handleCloseModal = async () => {
+  const handleMinimize = () => {
+    if (!isBackupInProgress && !holdDock) return;
+    setMinimized(true);
+  };
+
+  const handleExpand = () => {
+    setMinimized(false);
+    setHoldDock(false);
+    setDockOutcome(null);
+  };
+
+  const handleCloseModal = () => {
     if (restoreInProgress) return;
-    if (isBackupInProgress) {
-      await handleCancelBackup({ closeAfter: true });
+    if (isBackupInProgress || holdDock) {
+      handleMinimize();
       return;
     }
+    setMinimized(false);
     onClose();
   };
 
-  const handleCreateBackup = async () => {
+  const handleCreateBackup = async ({ shutdownAfter = false } = {}) => {
+    if (createInFlightRef.current) {
+      showToast('Το backup είναι ήδη σε εξέλιξη...', 'info');
+      return;
+    }
     const createCheck = backupCatalog.evaluateCreateBackup({
       role: userRole,
       inProgress: isBackupInProgress
@@ -694,9 +978,41 @@ function BackupManager({ isOpen, onClose, currentUser }) {
       showToast(createCheck.error, isBackupInProgress ? 'info' : 'error');
       return;
     }
+
+    createInFlightRef.current = true;
+    try {
+    try {
+      const batch = await ipcRenderer.invoke('check-khmdhs-batch-run', { actingUsername });
+      if (batch?.running) {
+        setBatchBlocksBackup(true);
+        showToast(backupCatalog.backupBlockedByBatchMessage(), 'warning');
+        return;
+      }
+    } catch (_e) { /* ο έλεγχος ξαναγίνεται και στην ίδια την εκκίνηση */ }
+
+    if (shutdownAfter) {
+      armingShutdownRef.current = true;
+      try {
+        const armRes = await ipcRenderer.invoke('arm-khmdhs-idle-shutdown', {
+          actingUsername,
+          purpose: 'backup',
+        });
+        if (!armRes?.success) {
+          showToast(armRes?.error || 'Δεν ήταν δυνατό το σβήσιμο όταν τελειώσει το αντίγραφο.', 'error');
+          return;
+        }
+        shutdownWantedRef.current = true;
+        shutdownCommittedRef.current = false;
+        setIdleShutdownArmed(true);
+      } catch (err) {
+        showToast(err?.message || 'Δεν ήταν δυνατό το σβήσιμο όταν τελειώσει το αντίγραφο.', 'error');
+        return;
+      }
+    }
     
     try {
       cancelledRef.current = false;
+      setHoldDock(false);
       setIsBackupInProgress(true);
       setBackupProgress({ entries: 0, total: 0, bytes: 0 });
       startRef.current = Date.now();
@@ -712,26 +1028,54 @@ function BackupManager({ isOpen, onClose, currentUser }) {
       // Αν ο χρήστης ακύρωσε ενδιάμεσα, μην ξανακλειδώσεις το παράθυρο
       if (cancelledRef.current) {
         resetBackupUiState();
+        await disarmShutdown();
         return;
       }
       
       if (result.success) {
         resetBackupUiState();
+        if (minimizedRef.current) {
+          setHoldDock(true);
+          setDockOutcome('done');
+        }
         const areas = result.coverage || result.backupInfo?.coverage || result.backupInfo?.contents?.areas || [];
         const areaLine = areas.length ? `\nΠεριλαμβάνονται: ${areas.join(', ')}` : '';
         showToast(`Το backup ολοκληρώθηκε επιτυχώς!\n\nΑρχείο: ${result.backupInfo?.fileName || 'N/A'}\nΜέγεθος: ${result.backupInfo?.size ? (result.backupInfo.size / 1024 / 1024).toFixed(2) + ' MB' : 'N/A'}${areaLine}`, 'success');
         loadBackups();
         setView('history');
+        if (shutdownWantedRef.current && !shutdownCommittedRef.current) {
+          try {
+            const committed = await ipcRenderer.invoke('commit-khmdhs-idle-shutdown', { actingUsername });
+            if (!committed?.success) {
+              showToast(committed?.error || 'Δεν προγραμματίστηκε το σβήσιμο. Ο υπολογιστής μένει ανοιχτός.', 'warning');
+              await disarmShutdown();
+            } else {
+              shutdownCommittedRef.current = true;
+            }
+          } catch (err) {
+            showToast(err?.message || 'Δεν προγραμματίστηκε το σβήσιμο. Ο υπολογιστής μένει ανοιχτός.', 'warning');
+            await disarmShutdown();
+          }
+        }
       } else if (result.aborted) {
         resetBackupUiState();
+        setMinimized(false);
+        setHoldDock(false);
+        await disarmShutdown();
         showToast('Η δημιουργία αντιγράφου ακυρώθηκε.', 'info');
         setView('main');
       } else {
         resetBackupUiState();
+        if (minimizedRef.current) {
+          setHoldDock(true);
+          setDockOutcome('failed');
+        }
+        await disarmShutdown();
         showToast(`Σφάλμα κατά το backup: ${result.error || 'Άγνωστο σφάλμα'}`, 'error');
       }
     } catch (error) {
       console.error('Error creating backup:', error);
+      await disarmShutdown();
       if (!cancelledRef.current) {
         resetBackupUiState();
         showToast(`Σφάλμα κατά το backup: ${error.message}`, 'error');
@@ -739,6 +1083,17 @@ function BackupManager({ isOpen, onClose, currentUser }) {
         resetBackupUiState();
       }
     }
+    } finally {
+      createInFlightRef.current = false;
+      armingShutdownRef.current = false;
+    }
+  };
+
+  const handleStayAwake = async () => {
+    shutdownCommittedRef.current = false;
+    shutdownWantedRef.current = true;
+    await disarmShutdown();
+    showToast('Το σβήσιμο ακυρώθηκε. Ο υπολογιστής μένει ανοιχτός.', 'info');
   };
   
   const handleDeleteBackup = async (backupId) => {
@@ -874,19 +1229,110 @@ function BackupManager({ isOpen, onClose, currentUser }) {
   };
   
   if (!isOpen) return null;
+
+  const progressView = describeBackupProgress(backupProgress);
+  const showDock = minimized && (isBackupInProgress || holdDock);
+  const dockPct = isBackupInProgress
+    ? (progressView.showDeterminate ? Math.round(progressView.bytePct) : 0)
+    : (dockOutcome === 'failed' ? 0 : 100);
+
+  const dock = showDock ? createPortal(
+    <LiveDock role="status" aria-live="polite" data-testid="backup-live-dock">
+      <LiveDockMain type="button" onClick={handleExpand} title="Άνοιγμα πλήρους εικόνας">
+        <LiveDockSpin aria-hidden style={isBackupInProgress ? undefined : { animation: 'none' }}>
+          {isBackupInProgress ? '⟳' : dockOutcome === 'failed' ? '!' : '✓'}
+        </LiveDockSpin>
+        <LiveDockCopy>
+          <LiveDockTitle>
+            {isBackupInProgress
+              ? 'Αντίγραφο ασφαλείας'
+              : dockOutcome === 'failed'
+                ? 'Το αντίγραφο δεν ολοκληρώθηκε'
+                : 'Το αντίγραφο ολοκληρώθηκε'}
+          </LiveDockTitle>
+          <LiveDockLine>
+            {isBackupInProgress
+              ? `${progressView.label}${progressView.showDeterminate ? ` ${dockPct}%` : ''}`
+              : 'Κλικ για να ανοίξετε το παράθυρο'}
+          </LiveDockLine>
+          {idleShutdownArmed && isBackupInProgress ? (
+            <LiveDockLine>Στο τέλος σβήνει ο υπολογιστής</LiveDockLine>
+          ) : null}
+        </LiveDockCopy>
+        <LiveDockPct>{isBackupInProgress && !progressView.showDeterminate ? '…' : `${dockPct}%`}</LiveDockPct>
+      </LiveDockMain>
+      <LiveDockTrack aria-hidden>
+        <LiveDockFill $pct={isBackupInProgress && !progressView.showDeterminate ? 15 : dockPct} />
+      </LiveDockTrack>
+      {isBackupInProgress && (
+        <LiveDockCancel type="button" onClick={() => handleCancelBackup({ closeAfter: false })}>
+          Ακύρωση
+        </LiveDockCancel>
+      )}
+    </LiveDock>,
+    document.body
+  ) : null;
+
+  const countdown = idleCountdown ? createPortal(
+    <IdleOverlay>
+      <IdleBox>
+        <SectionTitle style={{ marginTop: 0 }}>
+          {idleCountdown.shutdownScheduled ? 'Ο υπολογιστής θα σβήσει' : 'Η εφαρμογή θα κλείσει'}
+        </SectionTitle>
+        <div style={{ fontSize: '2.4rem', fontWeight: 800, color: '#047857', margin: '0.4rem 0 0.6rem' }}>
+          {Math.max(0, idleCountdown.remainingSec)}″
+        </div>
+        <div style={{ color: '#334155', lineHeight: 1.5, marginBottom: '1rem' }}>
+          {idleCountdown.shutdownScheduled
+            ? 'Το αντίγραφο τελείωσε. Σε λίγο σβήνει ο υπολογιστής. Πατήστε το κουμπί αν θέλετε να μείνει ανοιχτός.'
+            : 'Δεν έγινε σβήσιμο του υπολογιστή. Η εφαρμογή θα κλείσει μόνη της.'}
+        </div>
+        <PrimaryButton type="button" onClick={handleStayAwake}>
+          Να μείνει ανοιχτός ο υπολογιστής
+        </PrimaryButton>
+      </IdleBox>
+    </IdleOverlay>,
+    document.body
+  ) : null;
+
+  if (showDock && minimized) {
+    return (
+      <>
+        {dock}
+        {countdown}
+      </>
+    );
+  }
   
   return (
-    <ModalOverlay onClick={(e) => e.target === e.currentTarget && !isBackupInProgress && !restoreInProgress && onClose()}>
+    <>
+    {dock}
+    {countdown}
+    <ModalOverlay onClick={(e) => {
+      if (e.target !== e.currentTarget || restoreInProgress) return;
+      if (isBackupInProgress || holdDock) {
+        handleMinimize();
+        return;
+      }
+      onClose();
+    }}>
       <ModalContainer>
         <ModalHeader>
           <ModalTitle>💾 Διαχείριση Backups</ModalTitle>
-          <CloseButton onClick={handleCloseModal} disabled={restoreInProgress}>
-            {restoreInProgress
-              ? '⏳ Εκτελείται...'
-              : isBackupInProgress
-                ? '⏹ Ακύρωση & Κλείσιμο'
-                : '✕ Κλείσιμο'}
-          </CloseButton>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            {(isBackupInProgress || holdDock) && (
+              <GhostHeaderButton type="button" onClick={handleMinimize}>
+                Σμίκρυνση
+              </GhostHeaderButton>
+            )}
+            <CloseButton onClick={handleCloseModal} disabled={restoreInProgress}>
+              {restoreInProgress
+                ? '⏳ Εκτελείται...'
+                : (isBackupInProgress || holdDock)
+                  ? 'Σμίκρυνση'
+                  : '✕ Κλείσιμο'}
+            </CloseButton>
+          </div>
         </ModalHeader>
         
         <ModalContent>
@@ -996,48 +1442,72 @@ function BackupManager({ isOpen, onClose, currentUser }) {
                 </div>
               </BackupOptions>
 
-              {isBackupInProgress && (() => {
-                const p = backupProgress || {};
-                const hasBytes = p.totalBytes > 0;
-                const bytePct = hasBytes ? Math.min(100, (p.bytes / p.totalBytes) * 100) : 0;
-                const isFinalizing = p.phase === 'finalizing';
-                const isScanning = p.phase === 'scanning' || (!hasBytes && !p.bytes);
-                // Δείχνουμε πραγματικό ποσοστό όταν ξέρουμε το σύνολο· αλλιώς κινούμενη μπάρα
-                const showDeterminate = hasBytes && !isFinalizing;
-                let label;
-                if (isFinalizing) label = 'Οριστικοποίηση & έλεγχος ακεραιότητας…';
-                else if (isScanning) label = 'Ανάλυση δεδομένων…';
-                else label = 'Συμπίεση δεδομένων…';
-                return (
+              {batchBlocksBackup && !isBackupInProgress && (
+                <StalledWarning>
+                  {backupCatalog.backupBlockedByBatchMessage()}
+                </StalledWarning>
+              )}
+
+              {isBackupInProgress && (
                   <>
                     <ProgressBar>
-                      {showDeterminate
-                        ? <ProgressFill progress={bytePct} />
+                      {progressView.showDeterminate
+                        ? <ProgressFill progress={progressView.bytePct} />
                         : <IndeterminateFill />}
                     </ProgressBar>
                     <ProgressText>
-                      {label}
-                      {showDeterminate ? ` ${Math.round(bytePct)}%` : ''}
+                      {progressView.label}
+                      {progressView.showDeterminate ? ` ${Math.round(progressView.bytePct)}%` : ''}
                     </ProgressText>
                     <ProgressMeta>
                       <span>
-                        {p.bytes ? fmtBytes(p.bytes) : '0 B'}
-                        {hasBytes ? ` / ${fmtBytes(p.totalBytes)}` : ''}
-                        {p.total ? ` • ${p.entries || 0}/${p.total} αρχεία` : ''}
+                        {backupProgress?.bytes ? fmtBytes(backupProgress.bytes) : '0 B'}
+                        {backupProgress?.totalBytes ? ` / ${fmtBytes(backupProgress.totalBytes)}` : ''}
+                        {backupProgress?.total ? ` • ${backupProgress.entries || 0}/${backupProgress.total} αρχεία` : ''}
                       </span>
                       <span>⏱ {fmtTime(elapsedSec)}</span>
                     </ProgressMeta>
+                    {idleShutdownArmed && (
+                      <ProgressText>Όταν τελειώσει, ο υπολογιστής σβήνει μόνος του.</ProgressText>
+                    )}
                     {stalled && (
                       <StalledWarning>
                         Η διαδικασία καθυστερεί περισσότερο από το αναμενόμενο. Πιθανόν
-                        γίνεται συμπίεση μεγάλων αρχείων — παρακαλώ περιμένετε λίγο ακόμη
-                        χωρίς να κλείσετε το παράθυρο.
+                        γίνεται συμπίεση μεγάλων αρχείων. Μπορείτε να σμικρύνετε το παράθυρο
+                        και να συνεχίσετε την εργασία σας.
                       </StalledWarning>
                     )}
                   </>
-                );
-              })()}
+              )}
               
+              {!isBackupInProgress && (
+                <ChoiceStack>
+                  <ChoiceButton
+                    type="button"
+                    data-testid="backup-create-confirm"
+                    onClick={() => handleCreateBackup()}
+                    disabled={batchBlocksBackup}
+                  >
+                    <ChoiceTitle>Δημιουργία αντιγράφου</ChoiceTitle>
+                    <ChoiceHint>
+                      Μένετε στην εφαρμογή. Μπορείτε να σμικρύνετε το παράθυρο και να συνεχίσετε τη δουλειά σας.
+                    </ChoiceHint>
+                  </ChoiceButton>
+                  <ChoiceButton
+                    type="button"
+                    $leave
+                    data-testid="backup-create-shutdown"
+                    onClick={() => handleCreateBackup({ shutdownAfter: true })}
+                    disabled={batchBlocksBackup}
+                  >
+                    <ChoiceTitle $leave>Δημιουργία και σβήσιμο υπολογιστή</ChoiceTitle>
+                    <ChoiceHint>
+                      Όταν τελειώσει το αντίγραφο, ο υπολογιστής σβήνει μόνος του. Αποθηκεύστε πρώτα ό,τι έχετε ανοιχτό αλλού.
+                    </ChoiceHint>
+                  </ChoiceButton>
+                </ChoiceStack>
+              )}
+
               <ButtonGroup>
                 <SecondaryButton
                   onClick={() => {
@@ -1050,13 +1520,11 @@ function BackupManager({ isOpen, onClose, currentUser }) {
                 >
                   {isBackupInProgress ? 'Ακύρωση διαδικασίας' : 'Πίσω'}
                 </SecondaryButton>
-                <PrimaryButton
-                  data-testid="backup-create-confirm"
-                  onClick={handleCreateBackup}
-                  disabled={isBackupInProgress}
-                >
-                  {isBackupInProgress ? 'Σε εξέλιξη...' : 'Δημιουργία Αντιγράφου'}
-                </PrimaryButton>
+                {isBackupInProgress && (
+                  <PrimaryButton type="button" data-testid="backup-minimize" onClick={handleMinimize}>
+                    Σμίκρυνση — συνεχίζω εργασία
+                  </PrimaryButton>
+                )}
               </ButtonGroup>
             </CreateBackupSection>
           )}
@@ -1221,6 +1689,7 @@ function BackupManager({ isOpen, onClose, currentUser }) {
         </ModalContent>
       </ModalContainer>
     </ModalOverlay>
+    </>
   );
 }
 

@@ -39,6 +39,8 @@ const SECTORS = [
   'ΜΗΤΡΩΟ ΑΝΑΔΟΧΩΝ',
   'ΗΜΕΡΟΛΟΓΙΟ ΕΡΓΟΤΑΞΙΟΥ',
   'DOCUMENT_TEMPLATES',
+  'ΕΚΚΡΕΜΟΤΗΤΕΣ',
+  'ΝΕΑ_ΥΠΗΡΕΣΙΑ',
 ];
 
 function makeDir(prefix = 'ergohub-rt-') {
@@ -80,6 +82,15 @@ function seedLiveApp(dir) {
   writeFileSync(join(dir, 'ANATHESEIS_ERGASION', 'task.json'), '{"id":"t-1"}');
   writeFileSync(join(dir, 'config', 'calendar.json'), '{"alerts":true}');
   writeFileSync(join(dir, 'config', 'email-config.json'), '{"host":"smtp"}');
+  writeFileSync(join(dir, 'config', 'municipal-units.json'), '{"units":["Κέντρο"]}');
+  writeFileSync(join(dir, 'config', 'orimanthi-config.json'), '{"pendingTemplates":true}');
+  const pendingId = '11111111-2222-4333-8444-555555555555';
+  mkdirSync(join(dir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', pendingId, 'ARXEIA'), { recursive: true });
+  writeFileSync(join(dir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', 'index.json'), JSON.stringify({ items: [{ id: pendingId, title: 'Άδεια' }] }));
+  writeFileSync(join(dir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', pendingId, 'data.json'), '{"title":"Άδεια","note":"εκκρεμεί"}');
+  writeFileSync(join(dir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', pendingId, 'ARXEIA', 'συνημμένο.pdf'), 'pending-file');
+  writeFileSync(join(dir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', '.write.lock'), 'lock');
+  writeFileSync(join(dir, 'ΝΕΑ_ΥΠΗΡΕΣΙΑ', 'kartela.json'), '{"ok":true}');
   writeFileSync(join(dir, 'ΣΗΜΕΙΩΣΕΙΣ', 'note.txt'), 'σημείωση');
   mkdirSync(join(dir, 'ΜΗΤΡΩΟ ΑΝΑΔΟΧΩΝ', 'c-1', 'files'), { recursive: true });
   writeFileSync(join(dir, 'ΜΗΤΡΩΟ ΑΝΑΔΟΧΩΝ', 'c-1', 'data.json'), '{"id":"c-1"}');
@@ -215,6 +226,8 @@ test('κύκλος αντιγράφου: πληρότητα και επαναφ�
   assert.ok(created.coverage.areas.includes('Μητρώο αναδόχων'));
   assert.ok(created.coverage.areas.includes('Ημερολόγιο εργοταξίου'));
   assert.ok(created.coverage.areas.includes('Πρότυπα εγγράφων'));
+  assert.ok(created.coverage.areas.includes('Εκκρεμότητες'));
+  assert.ok(created.coverage.areas.includes('ΝΕΑ_ΥΠΗΡΕΣΙΑ'));
   assert.ok(!created.emptySelectedDirs.includes('ΩΡΙΜΑΝΣΗ_ΕΡΓΩΝ'));
   assert.ok(created.emptySelectedDirs.includes('ektelestea_erga'));
   assert.ok(created.zipTopLevel.includes('ΩΡΙΜΑΝΣΗ_ΕΡΓΩΝ'));
@@ -249,6 +262,17 @@ test('κύκλος αντιγράφου: πληρότητα και επαναφ�
   assert.equal(readFileSync(join(restored, 'ΜΗΤΡΩΟ ΑΝΑΔΟΧΩΝ', 'c-1', 'files', 'εγγύηση.pdf'), 'utf8'), 'guarantee');
   assert.equal(readFileSync(join(restored, 'ΗΜΕΡΟΛΟΓΙΟ ΕΡΓΟΤΑΞΙΟΥ', 'd-1', 'ΦΩΤΟΓΡΑΦΙΕΣ', 'φωτο.jpg'), 'utf8'), 'photo');
   assert.equal(readFileSync(join(restored, 'DOCUMENT_TEMPLATES', 'tmpl.docx'), 'utf8'), 'docx');
+  assert.equal(readFileSync(join(restored, 'config', 'municipal-units.json'), 'utf8'), '{"units":["Κέντρο"]}');
+  assert.equal(readFileSync(join(restored, 'config', 'orimanthi-config.json'), 'utf8'), '{"pendingTemplates":true}');
+  assert.equal(
+    readFileSync(join(restored, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', '11111111-2222-4333-8444-555555555555', 'data.json'), 'utf8'),
+    '{"title":"Άδεια","note":"εκκρεμεί"}'
+  );
+  assert.equal(
+    readFileSync(join(restored, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', '11111111-2222-4333-8444-555555555555', 'ARXEIA', 'συνημμένο.pdf'), 'utf8'),
+    'pending-file'
+  );
+  assert.equal(readFileSync(join(restored, 'ΝΕΑ_ΥΠΗΡΕΣΙΑ', 'kartela.json'), 'utf8'), '{"ok":true}');
   assert.equal(JSON.parse(readFileSync(join(restored, PROJECT_ID, SUB_ID, 'data.json'), 'utf8')).title, 'Γέφυρα');
   assert.equal(JSON.parse(readFileSync(join(restored, PROJECT_ID, SUB_ID, 'data.json'), 'utf8')).newField, 'νέο');
   assert.equal(
@@ -291,6 +315,19 @@ test('κύκλος αντιγράφου: αν λείπει γεμάτος τομ
   assert.match(created.coverage.message, /Απολογισμός/);
   assert.equal(JSON.parse(readFileSync(join(live, 'users.json'), 'utf8')).name, 'τρέχον-ασφαλές');
   assert.ok(existsSync(join(live, 'ΑΠΟΛΟΓΙΣΜΟΣ', 'period.json')));
+  rmSync(live, { recursive: true, force: true });
+  rmSync(zipDir, { recursive: true, force: true });
+});
+
+test('κύκλος αντιγράφου: λείπουν εκκρεμότητες → απόρριψη', async () => {
+  const live = makeDir();
+  const zipDir = makeDir();
+  seedLiveApp(live);
+  const zipPath = join(zipDir, 'no-pending.zip');
+  const created = await createVerifiedBackup(live, zipPath, { omit: ['ΕΚΚΡΕΜΟΤΗΤΕΣ'] });
+  assert.equal(created.coverage.ok, false);
+  assert.ok(created.coverage.missing.includes('ΕΚΚΡΕΜΟΤΗΤΕΣ'));
+  assert.match(created.coverage.message, /Εκκρεμότητες/);
   rmSync(live, { recursive: true, force: true });
   rmSync(zipDir, { recursive: true, force: true });
 });

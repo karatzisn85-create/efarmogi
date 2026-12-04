@@ -10,6 +10,8 @@ const KHMDHS_IDLE_SHUTDOWN_DELAY_SEC = 60;
 const KHMDHS_IDLE_SHUTDOWN_OS_DELAY_SEC = 75;
 const KHMDHS_IDLE_SHUTDOWN_COMMENT =
   'ERGOHUB: η μαζική ανανέωση ΚΗΜΔΗΣ ολοκληρώθηκε';
+const BACKUP_IDLE_SHUTDOWN_COMMENT =
+  'ERGOHUB: το αντίγραφο ασφαλείας ολοκληρώθηκε';
 const SHUTDOWN_EXE_TIMEOUT_MS = 8000;
 
 function sanitizeComment(text) {
@@ -83,6 +85,7 @@ function createKhmdhsIdleShutdown({
   let sleepBlockerId = null;
   let batchAwakeIds = [];
   let armed = false;
+  let armedPurpose = 'khmdhs';
   let shutdownScheduled = false;
   let tickTimer = null;
   let remainingSec = 0;
@@ -162,18 +165,16 @@ function createKhmdhsIdleShutdown({
   const startTicks = (delaySec) => {
     stopTicks();
     remainingSec = delaySec;
-    broadcast('khmdhs-idle-shutdown-tick', {
+    const tickPayload = () => ({
       remainingSec,
       shutdownScheduled,
       fallbackQuit,
+      purpose: armedPurpose,
     });
+    broadcast('khmdhs-idle-shutdown-tick', tickPayload());
     tickTimer = setInterval(() => {
       remainingSec = Math.max(0, remainingSec - 1);
-      broadcast('khmdhs-idle-shutdown-tick', {
-        remainingSec,
-        shutdownScheduled,
-        fallbackQuit,
-      });
+      broadcast('khmdhs-idle-shutdown-tick', tickPayload());
       if (remainingSec <= 0) {
         stopTicks();
         if (fallbackQuit && typeof onFallbackQuit === 'function') {
@@ -197,12 +198,33 @@ function createKhmdhsIdleShutdown({
     /** Μην εμποδίζεις το before-quit: τα Windows εκτελούν ήδη το σβήσιμο. */
     shouldAllowSystemQuit() { return shutdownScheduled; },
 
-    arm() {
+    async arm({ purpose } = {}) {
+      const previousPurpose = armedPurpose;
+      const hadSchedule = shutdownScheduled;
+      const hadFallback = fallbackQuit;
+      if (hadSchedule && platform === 'win32' && typeof spawn === 'function') {
+        const cancelled = await runShutdownExe(spawn, exe, ['/a']);
+        if (!cancelled.ok) {
+          log('could not cancel previous shutdown', cancelled.error || `code ${cancelled.code}`);
+          return {
+            success: false,
+            error: 'Υπάρχει ήδη προγραμματισμένο σβήσιμο και δεν ακυρώθηκε. Ο υπολογιστής μένει σε αυτή την πορεία.',
+          };
+        }
+      }
+      stopTicks();
+      remainingSec = 0;
+      if (hadSchedule || hadFallback) {
+        broadcast('khmdhs-idle-shutdown-aborted', {
+          ok: true,
+          purpose: previousPurpose,
+          replaced: true,
+        });
+      }
       armed = true;
+      armedPurpose = purpose === 'backup' ? 'backup' : 'khmdhs';
       shutdownScheduled = false;
       fallbackQuit = false;
-      remainingSec = 0;
-      stopTicks();
       startSleepBlock();
       log('armed');
       return { success: true, armed: true };
@@ -212,31 +234,37 @@ function createKhmdhsIdleShutdown({
       stopTicks();
       remainingSec = 0;
       const hadSchedule = shutdownScheduled;
+      const purpose = armedPurpose;
       shutdownScheduled = false;
       fallbackQuit = false;
       armed = false;
+      armedPurpose = 'khmdhs';
       stopSleepBlock();
       if (hadSchedule && platform === 'win32' && typeof spawn === 'function') {
         await runShutdownExe(spawn, exe, ['/a']);
       }
-      broadcast('khmdhs-idle-shutdown-aborted', { ok: true });
+      broadcast('khmdhs-idle-shutdown-aborted', { ok: true, purpose });
       log('disarmed');
       return { success: true };
     },
 
-    async commit({ delaySec, osDelaySec } = {}) {
+    async commit({ delaySec, osDelaySec, comment } = {}) {
       if (!armed) {
-        return { success: false, error: 'Δεν έχει ζητηθεί σβήσιμο μετά την ανανέωση' };
+        return { success: false, error: 'Δεν έχει ζητηθεί σβήσιμο μετά την ολοκλήρωση' };
       }
       const uiT = clampDelaySec(delaySec, KHMDHS_IDLE_SHUTDOWN_DELAY_SEC);
       const osT = clampDelaySec(osDelaySec, KHMDHS_IDLE_SHUTDOWN_OS_DELAY_SEC);
+      const shutdownComment = sanitizeComment(
+        comment
+        || (armedPurpose === 'backup' ? BACKUP_IDLE_SHUTDOWN_COMMENT : KHMDHS_IDLE_SHUTDOWN_COMMENT)
+      );
 
       let osOk = false;
       if (!skipOsShutdown && platform === 'win32' && typeof spawn === 'function') {
         const result = await runShutdownExe(
           spawn,
           exe,
-          buildShutdownArgv(osT, KHMDHS_IDLE_SHUTDOWN_COMMENT)
+          buildShutdownArgv(osT, shutdownComment)
         );
         osOk = !!result.ok;
         if (!osOk) log('shutdown.exe failed', result.error || `code ${result.code}`);
@@ -262,7 +290,10 @@ function createKhmdhsIdleShutdown({
 module.exports = {
   KHMDHS_IDLE_SHUTDOWN_DELAY_SEC,
   KHMDHS_IDLE_SHUTDOWN_OS_DELAY_SEC,
+  KHMDHS_IDLE_SHUTDOWN_COMMENT,
+  BACKUP_IDLE_SHUTDOWN_COMMENT,
   createKhmdhsIdleShutdown,
   buildShutdownArgv,
   resolveShutdownExe,
+  pendingShutdownMessage: 'Ο υπολογιστής ετοιμάζεται να σβήσει. Πατήστε «Να μείνει ανοιχτός» αν θέλετε να ξεκινήσετε κάτι άλλο.',
 };

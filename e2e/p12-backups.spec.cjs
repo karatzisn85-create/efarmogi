@@ -47,6 +47,25 @@ test('P12-02 χωρίς αντίγραφο: υπενθύμιση «Χωρίς α
   await expect(window.getByText(/Δεν έχει δημιουργηθεί ποτέ αντίγραφο/)).toBeVisible();
 });
 
+test('P12-05β εκκίνηση με ή χωρίς σβήσιμο, και σμίκρυνση όσο τρέχει', async ({ app }) => {
+  const { window } = app;
+  await openBackups(window);
+  await createBackupButton(window).click();
+  await expect(window.getByTestId('backup-create-confirm')).toBeVisible();
+  await expect(window.getByTestId('backup-create-shutdown')).toBeVisible();
+  await window.getByTestId('backup-create-confirm').click();
+  const minimize = window.getByTestId('backup-minimize');
+  const history = window.getByText('Ιστορικό Backups');
+  await expect(minimize.or(history)).toBeVisible({ timeout: 20000 });
+  if (await minimize.isVisible()) {
+    await minimize.click();
+    await expect(window.getByTestId('backup-live-dock')).toBeVisible();
+    await window.locator('[data-user-guide="nav-backup"]').click();
+    await expect(window.getByText('Διαχείριση Backups')).toBeVisible();
+  }
+  await expect(history).toBeVisible({ timeout: 90000 });
+});
+
 test('P12-05 δημιουργία εμφανίζεται στο ιστορικό', async ({ app }) => {
   const { window } = app;
   await openBackups(window);

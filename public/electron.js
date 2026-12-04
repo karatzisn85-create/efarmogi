@@ -4968,6 +4968,18 @@ ipcMain.handle('start-khmdhs-batch-run', async (_event, { actingUsername, heartb
     if (!auth.ok) return { success: false, error: auth.error };
     if (!dataDir) return { success: false, error: 'Δεν έχει οριστεί φάκελος δεδομένων' };
 
+    if (!heartbeat && idleShutdownBlocksNewWork()) {
+      return { success: false, error: idleShutdownBlocksNewWork() };
+    }
+
+    if (!heartbeat && readActiveBackupOperation()) {
+      return {
+        success: false,
+        backupBusy: true,
+        error: backupCatalogCore.batchBlockedByBackupMessage(),
+      };
+    }
+
     const active = readActiveKhmdhsBatchRun();
     if (active && active.username !== auth.username) {
       return {
@@ -5040,6 +5052,14 @@ const {
   KHMDHS_IDLE_SHUTDOWN_OS_DELAY_SEC,
 } = require('./khmdhsIdleShutdown');
 
+function idleShutdownBlocksNewWork() {
+  if (!khmdhsIdleShutdown) return null;
+  if (khmdhsIdleShutdown.isShutdownPending() || khmdhsIdleShutdown.shouldAllowSystemQuit()) {
+    return require('./khmdhsIdleShutdown').pendingShutdownMessage;
+  }
+  return null;
+}
+
 function getKhmdhsIdleShutdown() {
   if (!khmdhsIdleShutdown) {
     khmdhsIdleShutdown = createKhmdhsIdleShutdown({
@@ -5069,11 +5089,17 @@ function requireKhmdhsIdleShutdownAccess(actingUsername) {
   return requireKhmdhsBatchReportAccess(session);
 }
 
-ipcMain.handle('arm-khmdhs-idle-shutdown', async (_event, { actingUsername } = {}) => {
+ipcMain.handle('arm-khmdhs-idle-shutdown', async (_event, { actingUsername, purpose } = {}) => {
   try {
     const auth = requireKhmdhsIdleShutdownAccess(actingUsername);
     if (!auth.ok) return { success: false, error: auth.error };
-    return getKhmdhsIdleShutdown().arm();
+    const nextPurpose = purpose === 'backup' ? 'backup' : 'khmdhs';
+    const blocked = backupCatalogCore.shutdownArmBlockedMessage(nextPurpose, {
+      batchActive: !!readActiveKhmdhsBatchRun(),
+      backupActive: !!readActiveBackupOperation(),
+    });
+    if (blocked) return { success: false, error: blocked };
+    return getKhmdhsIdleShutdown().arm({ purpose: nextPurpose });
   } catch (e) {
     logger.error('arm-khmdhs-idle-shutdown', e.message || String(e));
     return { success: false, error: e.message || String(e) };
@@ -14781,6 +14807,45 @@ function getBackupLockPath() {
   return backupDir ? path.join(backupDir, '.backup.lock') : null;
 }
 
+let backupLockHeartbeat = null;
+
+function touchBackupLock() {
+  if (!backupOperationInProgress) return;
+  const lockPath = getBackupLockPath();
+  if (!lockPath || !fs.existsSync(lockPath)) return;
+  try {
+    const raw = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    raw.timestamp = new Date().toISOString();
+    fs.writeFileSync(lockPath, JSON.stringify(raw), 'utf8');
+  } catch { /* το in-process flag καλύπτει αυτόν τον υπολογιστή */ }
+}
+
+function startBackupLockHeartbeat() {
+  if (backupLockHeartbeat) return;
+  backupLockHeartbeat = setInterval(touchBackupLock, 60 * 1000);
+  if (typeof backupLockHeartbeat.unref === 'function') backupLockHeartbeat.unref();
+}
+
+function stopBackupLockHeartbeat() {
+  if (!backupLockHeartbeat) return;
+  clearInterval(backupLockHeartbeat);
+  backupLockHeartbeat = null;
+}
+
+function readActiveBackupOperation() {
+  if (backupOperationInProgress) return { active: true };
+  const lockPath = getBackupLockPath();
+  if (!lockPath || !fs.existsSync(lockPath)) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+    const age = Date.now() - new Date(raw.timestamp || 0).getTime();
+    if (!Number.isFinite(age) || age >= BACKUP_LOCK_STALE_MS) return null;
+    return { active: true, by: raw.by || '', operation: raw.operation || 'backup' };
+  } catch {
+    return { active: true };
+  }
+}
+
 function acquireBackupLock(info = {}) {
   if (backupOperationInProgress) {
     return { ok: false, error: 'Βρίσκεται ήδη σε εξέλιξη μια εργασία αντιγράφου ασφαλείας.' };
@@ -14807,10 +14872,12 @@ function acquireBackupLock(info = {}) {
         fs.writeFileSync(lockPath, JSON.stringify({ timestamp: new Date().toISOString(), ...info }), 'utf8');
       } catch (_e) { /* το in-process flag αρκεί */ }
     }
+    startBackupLockHeartbeat();
     return { ok: true };
   } catch (e) {
     backupOperationInProgress = true;
     backupAbortRequested = false;
+    startBackupLockHeartbeat();
     return { ok: true };
   }
 }
@@ -14818,6 +14885,7 @@ function acquireBackupLock(info = {}) {
 function releaseBackupLock() {
   backupOperationInProgress = false;
   backupAbortRequested = false;
+  stopBackupLockHeartbeat();
   const lockPath = getBackupLockPath();
   try {
     if (lockPath && fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
@@ -14993,6 +15061,17 @@ async function createBackup(options = {}) {
       return { success: false, error: lock.error };
     }
     lockAcquiredHere = true;
+  }
+
+  if (readActiveKhmdhsBatchRun()) {
+    if (lockAcquiredHere) releaseBackupLock();
+    return { success: false, error: backupCatalogCore.backupBlockedByBatchMessage() };
+  }
+
+  const shutdownBlock = idleShutdownBlocksNewWork();
+  if (shutdownBlock) {
+    if (lockAcquiredHere) releaseBackupLock();
+    return { success: false, error: shutdownBlock };
   }
 
   const backupId = uuidv4();
@@ -15914,7 +15993,7 @@ ipcMain.handle('get-backup-status', async (_event, { actingUsername } = {}) => {
       daysSince: reminder.daysSince,
       reminderDue: reminder.reminderDue,
       reminderThresholdDays: reminder.reminderThresholdDays,
-      inProgress: backupOperationInProgress,
+      inProgress: !!(backupOperationInProgress || readActiveBackupOperation()),
     };
   } catch (error) {
     console.error('Error getting backup status:', error);
@@ -16274,6 +16353,13 @@ ipcMain.handle('restore-backup', async (event, backupId, options = {}) => {
   const actingUsername = (options && options.actingUsername) || null;
   if (!isSuperAdminUser(actingUsername || loggedInUsername)) {
     return { success: false, error: 'Μόνο ο Υπερδιαχειριστής μπορεί να κάνει επαναφορά δεδομένων.' };
+  }
+  if (readActiveKhmdhsBatchRun()) {
+    return { success: false, error: backupCatalogCore.backupBlockedByBatchMessage() };
+  }
+  const shutdownBlock = idleShutdownBlocksNewWork();
+  if (shutdownBlock) {
+    return { success: false, error: shutdownBlock };
   }
   const lock = acquireBackupLock({ operation: 'restore' });
   if (!lock.ok) {

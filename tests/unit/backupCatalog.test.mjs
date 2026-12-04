@@ -144,6 +144,15 @@ test('δημιουργία: το αντίγραφο πρέπει να έχει �
   assert.equal(contents.projects, 1);
 });
 
+test('αντίγραφο και μαζική ανανέωση δεν ξεκινούν μαζί', () => {
+  assert.match(bk.backupBlockedByBatchMessage(), /μαζική ανανέωση/);
+  assert.match(bk.batchBlockedByBackupMessage(), /αντίγραφο ασφαλείας/);
+  assert.equal(bk.shutdownArmBlockedMessage('backup', { batchActive: false, backupActive: true }), '');
+  assert.match(bk.shutdownArmBlockedMessage('backup', { batchActive: true }), /μαζική ανανέωση/);
+  assert.match(bk.shutdownArmBlockedMessage('khmdhs', { backupActive: true }), /αντίγραφο ασφαλείας/);
+  assert.equal(bk.shutdownArmBlockedMessage('khmdhs', { backupActive: false }), '');
+});
+
 test('δημιουργία: παραλείπονται μόνο προσωρινά / θέση αντιγράφων, ποτέ τομέας δεδομένων', () => {
   const skipped = [
     'backups', 'locks', 'app-config.json', 'data-dir.json',

@@ -17,6 +17,7 @@ import {
   splitKhmdhsRegistryChangeLines,
 } from '../utils/khmdhsChainRefresh';
 import khmdhsRefresh from '../../app/core/khmdhsRefresh';
+import backupCatalog from '../../app/core/backupCatalog';
 import {
   applyAutoDocumentRegistryFromChain,
 } from '../utils/khmdhsDocumentRegistry';
@@ -2350,6 +2351,7 @@ export default function KhmdhsBatchRefreshWidget({
   const [batchScope, setBatchScope] = useState('stale'); // 'stale' | 'all'
   const cancelRef = useRef(false);
   const batchInFlightRef = useRef(false);
+  const armingIdleRef = useRef(false);
   const [cancelRequested, setCancelRequested] = useState(false);
   const [idleShutdownArmed, setIdleShutdownArmed] = useState(false);
   const [idleCountdown, setIdleCountdown] = useState(null);
@@ -2443,12 +2445,16 @@ export default function KhmdhsBatchRefreshWidget({
 
   // Τρέχει ήδη μαζική ανανέωση αλλού; Καλύτερα να το δει ο χρήστης πριν πατήσει «Έναρξη».
   const [otherRun, setOtherRun] = useState(null);
+  const [backupBusy, setBackupBusy] = useState(false);
   useEffect(() => {
     if (!confirmOpen) return undefined;
     let cancelled = false;
     const check = () => {
       ipcRenderer.invoke('check-khmdhs-batch-run', { actingUsername: currentUser?.username })
         .then((res) => { if (!cancelled) setOtherRun(res?.running ? res : null); })
+        .catch(() => { /* ignore */ });
+      ipcRenderer.invoke('get-backup-status', { actingUsername: currentUser?.username })
+        .then((res) => { if (!cancelled) setBackupBusy(!!res?.inProgress); })
         .catch(() => { /* ignore */ });
     };
     check();
@@ -2459,7 +2465,8 @@ export default function KhmdhsBatchRefreshWidget({
   const startDisabled = eligibleLoading
     || eligiblePreview == null
     || !selectedCount
-    || (otherRun?.running && !otherRun.mine);
+    || (otherRun?.running && !otherRun.mine)
+    || backupBusy;
 
   /** Γράφει τα ευρήματα μέσα στο υποέργο, όταν δεν γίνεται κανονική αποθήκευση δεδομένων. */
   const persistItemFindings = useCallback(async (subprojectId, findings) => {
@@ -2490,6 +2497,7 @@ export default function KhmdhsBatchRefreshWidget({
     let refreshedForShutdown = 0;
     let lastToast = null;
     if (shutdownAfter) {
+      armingIdleRef.current = true;
       try {
         const armRes = await ipcRenderer.invoke('arm-khmdhs-idle-shutdown', {
           actingUsername: currentUser?.username,
@@ -3368,6 +3376,7 @@ export default function KhmdhsBatchRefreshWidget({
     }
     } finally {
       batchInFlightRef.current = false;
+      armingIdleRef.current = false;
     }
   }, [
     batchScope, currentUser, showToast, onRefreshComplete, onBatchResults, onRetryLiveChange,
@@ -3415,14 +3424,20 @@ export default function KhmdhsBatchRefreshWidget({
   useEffect(() => {
     if (!ipcRenderer?.on) return undefined;
     const unsubTick = ipcRenderer.on('khmdhs-idle-shutdown-tick', (payload) => {
-      if (!payload) return;
+      if (!payload || payload.purpose === 'backup') return;
       setIdleCountdown({
         remainingSec: Number(payload.remainingSec) || 0,
         shutdownScheduled: !!payload.shutdownScheduled,
         fallbackQuit: !!payload.fallbackQuit,
       });
     });
-    const unsubAbort = ipcRenderer.on('khmdhs-idle-shutdown-aborted', () => {
+    const unsubAbort = ipcRenderer.on('khmdhs-idle-shutdown-aborted', (payload) => {
+      if (payload?.purpose === 'backup') return;
+      if (payload?.replaced) {
+        setIdleCountdown(null);
+        if (!armingIdleRef.current) setIdleShutdownArmed(false);
+        return;
+      }
       setIdleCountdown(null);
       setIdleShutdownArmed(false);
     });
@@ -3584,6 +3599,12 @@ export default function KhmdhsBatchRefreshWidget({
               <ConfirmDesc style={{ color: '#b45309', fontWeight: 700 }}>
                 ⏳ Αυτή τη στιγμή εκτελείται μαζική ανανέωση από {otherRun.by}.
                 Περιμένετε να ολοκληρωθεί για να μην «τσακωθούν» οι δύο εκτελέσεις.
+              </ConfirmDesc>
+            )}
+
+            {backupBusy && (
+              <ConfirmDesc style={{ color: '#b45309', fontWeight: 700 }}>
+                {backupCatalog.batchBlockedByBackupMessage()}
               </ConfirmDesc>
             )}
 
