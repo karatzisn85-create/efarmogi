@@ -4,7 +4,7 @@ import ProjectForm from './ProjectForm';
 import { buildProjectDraftFromEntaxi, buildEntaxiLinkAfterProjectCreate } from '../utils/entaxiProjectDraft';
 import { _savePdfDialogDismiss } from '../utils/savePdfDialog';
 import { _fileConflictDismiss } from '../utils/fileConflictDialog';
-import { findOrimanthiLinksForProject } from '../utils/prosklisiDeadlineUtils';
+import { orimanthiLinksBySubproject, EMPTY_ORIMANTHI_LINKS } from '../utils/prosklisiDeadlineUtils';
 import { toExistingEntaxiFileObjects } from '../utils/entaxiFileObjects';
 import entaxiAcceptanceMatch from '../../app/core/entaxiAcceptanceMatch';
 import entaxiCatalog from '../../app/core/entaxiCatalog';
@@ -1775,7 +1775,6 @@ const NotesOverlay = styled.div`
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -5403,6 +5402,15 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
   };
 
 
+  // Η λίστα ωρίμανσης κάθε κάρτας μένει το ίδιο αντικείμενο όσο δεν αλλάζουν
+  // έργα ή προσκλήσεις. Το άνοιγμα παραθύρου δεν την ξαναφτιάχνει.
+  const orimanthiLinksForCardsRef = useRef(null);
+  const orimanthiLinksForCards = useMemo(() => {
+    const next = orimanthiLinksBySubproject(proskliseis, projects, orimanthiLinksForCardsRef.current);
+    orimanthiLinksForCardsRef.current = next;
+    return next;
+  }, [proskliseis, projects]);
+
   // Ευρετήριο prosklisi ανά συνδεδεμένο υποέργο — O(1) αναζήτηση ανά κάρτα
   const prosklisiByLinkedSubprojectId = useMemo(() => {
     const map = new Map();
@@ -8024,7 +8032,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
   };
 
   return (
-    <DashboardContainer ref={dashboardScrollRef}>
+    <DashboardContainer ref={dashboardScrollRef} data-testid="dashboard-scroll">
       {shouldShowStartupSplash({
         loading,
         overlayOpen: fileManager.isOpen || !!selectedDetailProject || isFormOpen,
@@ -8337,7 +8345,7 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
                         {subprojectList.sortSubprojectsInGroup(subprojects)
                           .map(project => {
                             const linkedProsklisi = findLinkedProsklisi(project.subprojectId);
-                            const linkedOrimanthiLinks = findOrimanthiLinksForProject(proskliseis, project);
+                            const linkedOrimanthiLinks = orimanthiLinksForCards[project.subprojectId] || EMPTY_ORIMANTHI_LINKS;
                             const isLocked = project.isLocked || false;
                             return (
                               <ProjectCard

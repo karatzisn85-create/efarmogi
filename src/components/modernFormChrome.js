@@ -13,7 +13,6 @@ export const FormOverlay = styled.div`
     rgba(49, 46, 129, 0.55) 45%,
     rgba(15, 23, 42, 0.72) 100%
   );
-  backdrop-filter: blur(4px);
   z-index: 10001;
   padding: 1.5rem 1rem 2rem;
   overflow-y: auto;

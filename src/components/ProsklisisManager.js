@@ -83,7 +83,6 @@ const ModalOverlay = styled.div`
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
   background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(6px);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -97,7 +96,6 @@ const ModalOverlay = styled.div`
 const ModalContainer = styled.div`
   position: relative;
   background: rgba(255, 255, 255, 0.98);
-  backdrop-filter: blur(12px);
   border-radius: 16px;
   padding: 0;
   width: 100%;

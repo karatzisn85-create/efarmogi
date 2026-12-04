@@ -31,7 +31,6 @@ const Overlay = styled.div`
   justify-content: center;
   align-items: center;
   z-index: 9999;
-  backdrop-filter: blur(8px);
   padding: 24px 16px;
 `;
 

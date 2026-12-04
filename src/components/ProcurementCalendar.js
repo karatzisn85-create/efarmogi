@@ -35,7 +35,6 @@ const Overlay = styled.div`
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(6px);
   z-index: 2100;
   display: flex;
   justify-content: center;

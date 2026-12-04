@@ -105,7 +105,6 @@ const fadeIn = keyframes`
 const Overlay = styled.div`
   position: fixed; inset: 0;
   background: rgba(15, 23, 42, 0.7);
-  backdrop-filter: blur(5px);
   display: flex;
   justify-content: center;
   align-items: stretch;

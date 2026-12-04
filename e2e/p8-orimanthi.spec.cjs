@@ -668,3 +668,19 @@ test('P8-40 η ωρίμανση συμπτύσσεται και κρατά αν�
   await expect(window.getByTestId('entaxeis-window')).toBeVisible();
   await expect(window.getByTestId('dock-restore-orimanthi')).toBeVisible();
 });
+
+test('P8-34 η σήμανση ωρίμανσης στην κάρτα μένει μετά το άνοιγμα και κλείσιμο των εντάξεων', async ({ app }) => {
+  const { window } = app;
+  const cardButton = window.getByTestId('btn-orimanthi-sub-bridge');
+  await expect(cardButton).toBeVisible();
+  await expandCategory(window, 'Διαδικασίες Έργων');
+  await window.locator('[data-user-guide="nav-entaxis"]').click();
+  await expect(window.getByTestId('entaxeis-window')).toBeVisible();
+  await window.getByTestId('ent-window-close').click();
+  await expect(window.getByTestId('entaxeis-window')).toHaveCount(0);
+  await expect(cardButton).toBeVisible();
+  await cardButton.click();
+  await expect(window.getByTestId('orimanthi-window')).toBeVisible({ timeout: 15000 });
+  await expect(window.getByText('Ανακατασκευή οδού Αρχανών').first()).toBeVisible();
+  await expect(window.getByText('Δίκτυο ύδρευσης Παρανύμφων')).toHaveCount(0);
+});

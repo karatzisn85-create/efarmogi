@@ -18,7 +18,6 @@ const PanelOverlay = styled.div`
   right: 0;
   bottom: 0;
   background: rgba(15, 23, 42, 0.55);
-  backdrop-filter: blur(6px);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -40,7 +39,6 @@ const PanelContainer = styled.div`
   max-height: 94vh;
   min-height: 0;
   background: rgba(255, 255, 255, 0.98);
-  backdrop-filter: blur(12px);
   border-radius: 16px;
   box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.28), 0 0 0 1px rgba(226, 232, 240, 0.8);
   border: 1px solid rgba(226, 232, 240, 0.95);

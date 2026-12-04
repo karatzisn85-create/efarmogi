@@ -21,8 +21,6 @@ const Overlay = styled.div`
   justify-content: center;
   padding: 1.25rem;
   background: rgba(15, 23, 42, 0.48);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 `;
 
 const Brand = styled.div`

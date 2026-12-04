@@ -750,6 +750,44 @@
     return out;
   }
 
+  var EMPTY_ORIMANTHI_LINKS = [];
+  var ORIMANTHI_LINK_FIELDS = ['id', 'title', 'projectCategory', 'status', 'municipalUnit'];
+
+  function sameOrimanthiLinkList(left, right) {
+    if (left === right) return true;
+    if (!left || !right || left.length !== right.length) return false;
+    for (var i = 0; i < left.length; i++) {
+      var a = left[i] || {};
+      var b = right[i] || {};
+      for (var f = 0; f < ORIMANTHI_LINK_FIELDS.length; f++) {
+        var key = ORIMANTHI_LINK_FIELDS[f];
+        if (String(a[key] || '') !== String(b[key] || '')) return false;
+      }
+    }
+    return true;
+  }
+
+  // Μία λίστα ανά υποέργο. Η άδεια λίστα είναι πάντα το ίδιο αντικείμενο.
+  // Αν η προηγούμενη λίστα λέει τα ίδια, κρατιέται ώστε η κάρτα να μην ξαναζωγραφίζεται.
+  function orimanthiLinksBySubproject(proskliseis, projects, previous) {
+    var prev = previous && typeof previous === 'object' ? previous : null;
+    var map = {};
+    var list = Array.isArray(projects) ? projects : [];
+    for (var i = 0; i < list.length; i++) {
+      var project = list[i];
+      var sid = String(project && project.subprojectId || '').trim();
+      if (!sid || Object.prototype.hasOwnProperty.call(map, sid)) continue;
+      var next = findOrimanthiLinksForProject(proskliseis, project);
+      if (!next.length) {
+        map[sid] = EMPTY_ORIMANTHI_LINKS;
+        continue;
+      }
+      var old = prev ? prev[sid] : null;
+      map[sid] = (old && old.length && sameOrimanthiLinkList(old, next)) ? old : next;
+    }
+    return map;
+  }
+
   function prosklisiLinksProjectTitle(prosklisi, title) {
     var want = String(title || '').trim();
     if (!want) return true;
@@ -1123,6 +1161,8 @@
     prosklisiLinksOrimanthiTitle: prosklisiLinksOrimanthiTitle,
     findProskliseisLinkedToOrimanthi: findProskliseisLinkedToOrimanthi,
     findOrimanthiLinksForProject: findOrimanthiLinksForProject,
+    orimanthiLinksBySubproject: orimanthiLinksBySubproject,
+    EMPTY_ORIMANTHI_LINKS: EMPTY_ORIMANTHI_LINKS,
     linkedProjectIdentity: linkedProjectIdentity,
     normalizeLinkedProjects: normalizeLinkedProjects,
     prosklisiLinksProjectTitle: prosklisiLinksProjectTitle,

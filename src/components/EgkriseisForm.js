@@ -20,7 +20,6 @@ const FormOverlay = styled.div`
   justify-content: center;
   align-items: center;
   z-index: 10000;
-  backdrop-filter: blur(4px);
   padding: 1rem;
   box-sizing: border-box;
 `;
