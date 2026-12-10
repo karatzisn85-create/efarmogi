@@ -1274,6 +1274,53 @@ function ProsklisisManager({
     || isModificationFormOpen
     || Boolean(textDetailModal);
 
+  const filteredProskliseis = useMemo(() => {
+    const diavgeiaAdaById = {};
+    proskliseis.forEach((p) => {
+      if (p?.prosklisiId) {
+        diavgeiaAdaById[p.prosklisiId] = getProsklisiDiavgeiaAdaText(
+          p,
+          prosklisiModifications[p.prosklisiId] || []
+        );
+      }
+    });
+    const relatedEntaxiCountById = {};
+    Object.keys(relatedEntaxeisByProsklisi || {}).forEach((id) => {
+      relatedEntaxiCountById[id] = (relatedEntaxeisByProsklisi[id] || []).length;
+    });
+    const filtered = applyProsklisiAdvancedFilters(proskliseis, {
+      projectFilter,
+      advancedFilters,
+      modificationsById: prosklisiModifications,
+      selectedProsklisiId,
+      diavgeiaAdaById,
+      relatedEntaxiCountById,
+    });
+    return applyProsklisiDailyFilters(filtered, {
+      searchTerm,
+      quickSearchStatus,
+      showExpiringSoonOnly,
+      showUnlinkedOnly,
+      showWithModificationsOnly,
+      sortByDeadline,
+      modificationsById: prosklisiModifications,
+      diavgeiaAdaById,
+    });
+  }, [
+    proskliseis,
+    prosklisiModifications,
+    relatedEntaxeisByProsklisi,
+    searchTerm,
+    projectFilter,
+    quickSearchStatus,
+    advancedFilters,
+    selectedProsklisiId,
+    showExpiringSoonOnly,
+    showUnlinkedOnly,
+    showWithModificationsOnly,
+    sortByDeadline,
+  ]);
+
   useEffect(() => {
     if (!shouldRestoreListScroll.current || nestedModalOpen) return undefined;
     const el = listScrollRef.current;
@@ -1363,53 +1410,6 @@ function ProsklisisManager({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, keepAlive]);
-
-  const filteredProskliseis = useMemo(() => {
-    const diavgeiaAdaById = {};
-    proskliseis.forEach((p) => {
-      if (p?.prosklisiId) {
-        diavgeiaAdaById[p.prosklisiId] = getProsklisiDiavgeiaAdaText(
-          p,
-          prosklisiModifications[p.prosklisiId] || []
-        );
-      }
-    });
-    const relatedEntaxiCountById = {};
-    Object.keys(relatedEntaxeisByProsklisi || {}).forEach((id) => {
-      relatedEntaxiCountById[id] = (relatedEntaxeisByProsklisi[id] || []).length;
-    });
-    const filtered = applyProsklisiAdvancedFilters(proskliseis, {
-      projectFilter,
-      advancedFilters,
-      modificationsById: prosklisiModifications,
-      selectedProsklisiId,
-      diavgeiaAdaById,
-      relatedEntaxiCountById,
-    });
-    return applyProsklisiDailyFilters(filtered, {
-      searchTerm,
-      quickSearchStatus,
-      showExpiringSoonOnly,
-      showUnlinkedOnly,
-      showWithModificationsOnly,
-      sortByDeadline,
-      modificationsById: prosklisiModifications,
-      diavgeiaAdaById,
-    });
-  }, [
-    proskliseis,
-    prosklisiModifications,
-    relatedEntaxeisByProsklisi,
-    searchTerm,
-    projectFilter,
-    quickSearchStatus,
-    advancedFilters,
-    selectedProsklisiId,
-    showExpiringSoonOnly,
-    showUnlinkedOnly,
-    showWithModificationsOnly,
-    sortByDeadline,
-  ]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
