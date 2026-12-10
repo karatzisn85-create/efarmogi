@@ -9,6 +9,38 @@ const groupsCore = require('../app/core/prosklisiFileGroups');
 const submissionsCore = require('../app/core/prosklisiSubmissions');
 const managedFiles = require('../app/core/managedFiles');
 const managedFileRename = require('./managedFileRename');
+const { refreshServiceLock, withServiceLock } = require('./fileLock');
+
+const WRITE_BUSY = 'Δεν αποθηκεύτηκε. Κάποιος άλλος γράφει την ίδια πρόσκληση. Δοκίμασε ξανά.';
+// Μεγάλο αρχείο σε κοινό φάκελο μπορεί να κρατήσει την αποθήκευση πάνω από τα 15 δευτερόλεπτα
+// του γενικού κλειδώματος. Αν το κλέψει άλλος στη μέση, χάνεται ό,τι γράφτηκε.
+const PROSKLISI_LOCK_STALE_MS = 5 * 60 * 1000;
+const heldWriteLocks = new Set();
+
+function prosklisiWriteLockPath(prosklisiDir) {
+  return path.join(prosklisiDir, '.data.write.lock');
+}
+
+function touchProsklisiWriteLock(prosklisiDir) {
+  const lockPath = prosklisiWriteLockPath(prosklisiDir);
+  if (!heldWriteLocks.has(lockPath)) return;
+  try { refreshServiceLock(lockPath); } catch { /* ο φάκελος μπορεί να διαγράφεται */ }
+}
+
+function withProsklisiWriteLock(prosklisiDir, fn) {
+  const lockPath = prosklisiWriteLockPath(prosklisiDir);
+  if (heldWriteLocks.has(lockPath)) return fn();
+  const result = withServiceLock(lockPath, () => {
+    heldWriteLocks.add(lockPath);
+    try {
+      return fn();
+    } finally {
+      heldWriteLocks.delete(lockPath);
+    }
+  }, PROSKLISI_LOCK_STALE_MS);
+  if (result === undefined) return { ok: false, error: WRITE_BUSY };
+  return result;
+}
 
 const FILES_ROOT_NAME = 'ΑΡΧΕΙΑ_ΠΡΟΣΚΛΗΣΗΣ';
 
@@ -202,6 +234,9 @@ function removeFolderTree(folder, mainFilesDir) {
 }
 
 function organizeFiles(prosklisiDir, options) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => organizeFiles(prosklisiDir, options));
+  }
   const {
     action,
     title,
@@ -304,6 +339,9 @@ function namesPresentInTree(looseFiles, groups, names) {
 }
 
 function deleteFiles(prosklisiDir, fileNames) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => deleteFiles(prosklisiDir, fileNames));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const names = Array.isArray(fileNames) ? fileNames.map((n) => path.basename(String(n || ''))).filter(Boolean) : [];
@@ -331,6 +369,9 @@ function deleteFiles(prosklisiDir, fileNames) {
 }
 
 function deleteGroup(prosklisiDir, groupId) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => deleteGroup(prosklisiDir, groupId));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const titles = groupsCore.titlesPathForGroup(loaded.data.fileGroups, groupId);
@@ -373,6 +414,9 @@ function storedFileExists(index, file) {
 }
 
 function pruneMissingFileRecords(prosklisiDir) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => pruneMissingFileRecords(prosklisiDir));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const index = indexStoredBaseNames(prosklisiDir);
@@ -402,6 +446,9 @@ function pruneMissingFileRecords(prosklisiDir) {
 }
 
 function deletePhysicalFolder(prosklisiDir, folderName, targetFolder) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => deletePhysicalFolder(prosklisiDir, folderName, targetFolder));
+  }
   const { mainFilesDir, attachmentsDir } = dirsOf(prosklisiDir);
   const base = targetFolder === 'attachments' ? attachmentsDir : mainFilesDir;
   const safeName = path.basename(String(folderName || ''));
@@ -534,6 +581,9 @@ function splitRelativeDir(relativeDir) {
 }
 
 function importFolderTree(prosklisiDir, spec) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => importFolderTree(prosklisiDir, spec));
+  }
   const source = spec || {};
   const rootTitle = String(source.rootTitle || '').trim() || 'Φάκελος';
   const ownerId = source.submissionId ? String(source.submissionId) : '';
@@ -600,6 +650,7 @@ function importFolderTree(prosklisiDir, spec) {
         stored = path.basename(dest);
       }
       fs.copyFileSync(sourcePath, dest);
+      touchProsklisiWriteLock(prosklisiDir);
       used.push(stored);
       files.push({
         fileName: stored,
@@ -638,6 +689,9 @@ function importFolderTree(prosklisiDir, spec) {
 }
 
 function rewriteRenamedFile(prosklisiDir, oldName, newName) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => rewriteRenamedFile(prosklisiDir, oldName, newName));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const next = groupsCore.rewriteFileName(loaded.data.prosklisiFiles, loaded.data.fileGroups, oldName, newName);
@@ -674,6 +728,7 @@ function materializeFormGroups(prosklisiDir, incomingGroups, existingGroups) {
           const destPath = uniqueDestPath(folderPath, originalFileName);
           if (!destPath || !isPathInside(destPath, mainFilesDir)) return;
           fs.copyFileSync(file.filePath, destPath);
+          touchProsklisiWriteLock(prosklisiDir);
           const storedName = path.basename(destPath);
           if (!groupFiles.some((gf) => gf.fileName === storedName)) {
             groupFiles.push({
@@ -732,6 +787,9 @@ function rememberSubmissionChange(prosklisiDir, next) {
 }
 
 function ensureSubmissionRecord(prosklisiDir, spec) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => ensureSubmissionRecord(prosklisiDir, spec));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const result = submissionsCore.ensureSubmission(
@@ -749,6 +807,9 @@ function ensureSubmissionRecord(prosklisiDir, spec) {
 }
 
 function setSubmissionDeclared(prosklisiDir, submissionId, submitted, submittedOn) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => setSubmissionDeclared(prosklisiDir, submissionId, submitted, submittedOn));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const result = submissionsCore.setSubmitted(loaded.data.submissions, submissionId, {
@@ -766,6 +827,9 @@ function setSubmissionDeclared(prosklisiDir, submissionId, submitted, submittedO
 }
 
 function assignGroupToSubmission(prosklisiDir, groupId, submissionId) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => assignGroupToSubmission(prosklisiDir, groupId, submissionId));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const result = submissionsCore.assignGroup(loaded.data.fileGroups, groupId, submissionId || '');
@@ -776,6 +840,9 @@ function assignGroupToSubmission(prosklisiDir, groupId, submissionId) {
 }
 
 function placeLooseFileOnShelf(prosklisiDir, fileName, shelf) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => placeLooseFileOnShelf(prosklisiDir, fileName, shelf));
+  }
   const loaded = readProsklisiData(prosklisiDir);
   if (!loaded.ok) return loaded;
   const result = submissionsCore.placeLooseFile(loaded.data.prosklisiFiles, fileName, shelf);
@@ -872,6 +939,9 @@ module.exports = {
   dirsOf,
   readProsklisiData,
   persistProsklisiData,
+  withProsklisiWriteLock,
+  touchProsklisiWriteLock,
+  WRITE_BUSY,
   ensureBaseDirs,
   locatePhysicalFile,
   uniqueDestPath,

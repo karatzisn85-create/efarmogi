@@ -352,3 +352,33 @@ test('η λήψη φακέλου κρατά τον φάκελο και τα αρ
   assert.equal(names.some((name) => name.includes('Φορολογικά') && name.endsWith('β.pdf')), true);
   assert.equal(fs.existsSync(path.join(folder, 'α.pdf')), true);
 });
+
+test('όσο γράφει κάποιος άλλος, η υποβολή δεν αντικαθιστά τα στοιχεία', () => {
+  const dir = makeProsklisiDir();
+  const first = ops.ensureSubmissionRecord(dir, { title: 'Πρώτη', newId: 'sub-1' });
+  assert.equal(first.ok, true);
+  const lockPath = path.join(dir, '.data.write.lock');
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, host: 'άλλος', ts: Date.now() }), { flag: 'wx' });
+  const blocked = ops.ensureSubmissionRecord(dir, { title: 'Δεύτερη', newId: 'sub-2' });
+  assert.equal(blocked.ok, false);
+  assert.match(blocked.error, /Δοκίμασε ξανά/);
+  fs.unlinkSync(lockPath);
+  const second = ops.ensureSubmissionRecord(dir, { title: 'Δεύτερη', newId: 'sub-2' });
+  assert.equal(second.ok, true);
+  const stored = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));
+  const titles = (stored.submissions || []).map((row) => row.title);
+  assert.deepEqual(titles, ['Πρώτη', 'Δεύτερη']);
+});
+
+test('κλείδωμα που κρατάει πάνω από λίγα δευτερόλεπτα δεν το παίρνει άλλος', () => {
+  const dir = makeProsklisiDir();
+  const first = ops.ensureSubmissionRecord(dir, { title: 'Πρώτη', newId: 'sub-1' });
+  assert.equal(first.ok, true);
+  const lockPath = path.join(dir, '.data.write.lock');
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, host: 'άλλος', ts: Date.now() - 20000 }), { flag: 'wx' });
+  const blocked = ops.ensureSubmissionRecord(dir, { title: 'Δεύτερη', newId: 'sub-2' });
+  assert.equal(blocked.ok, false);
+  const stored = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8'));
+  assert.deepEqual((stored.submissions || []).map((row) => row.title), ['Πρώτη']);
+  fs.unlinkSync(lockPath);
+});

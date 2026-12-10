@@ -1863,9 +1863,40 @@ async function updateRelatedDataAfterProjectTitleChange(projectId, oldProjectTit
                 });
                 
                 if (updated) {
-                  prosklisiData.updatedAt = new Date().toISOString();
-                  safeWriteJSON(dataFile, prosklisiData);
-                  console.log(`Updated prosklisi ${prosklisiDir} with new project title`);
+                  const renamed = prosklisiFileOps.withProsklisiWriteLock(prosklisiPath, () => {
+                    const fresh = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+                    if (!Array.isArray(fresh.linkedProjects)) return { ok: true, skipped: true };
+                    let changedNow = false;
+                    fresh.linkedProjects = fresh.linkedProjects.map((linkedProject) => {
+                      if (linkedProject && linkedProject.title === oldProjectTitle) {
+                        changedNow = true;
+                        return { ...linkedProject, title: newProjectTitle };
+                      }
+                      return linkedProject;
+                    });
+                    if (!changedNow) return { ok: true, skipped: true };
+                    fresh.updatedAt = new Date().toISOString();
+                    safeWriteJSON(dataFile, fresh);
+                    const sidecar = path.join(prosklisiPath, 'prosklisi_data.json');
+                    if (fs.existsSync(sidecar)) {
+                      try {
+                        const existing = JSON.parse(fs.readFileSync(sidecar, 'utf8'));
+                        safeWriteJSON(sidecar, {
+                          ...existing,
+                          linkedProjects: fresh.linkedProjects,
+                          updatedAt: fresh.updatedAt,
+                        });
+                      } catch (sideErr) {
+                        console.error(`Error updating prosklisi sidecar ${prosklisiDir}:`, sideErr);
+                      }
+                    }
+                    return { ok: true };
+                  });
+                  if (renamed && renamed.ok === false && !renamed.success) {
+                    console.error(`Prosklisi ${prosklisiDir} title sync skipped:`, renamed.error);
+                  } else {
+                    console.log(`Updated prosklisi ${prosklisiDir} with new project title`);
+                  }
                 }
               }
             } catch (err) {
@@ -3783,14 +3814,29 @@ ipcMain.handle('get-email-config', async (_event, { actingUsername, includePassw
 });
 
 async function deliverPendingEmail(item, options) {
-  if (!item || !item.emailNotifications) return null;
+  if (!item) return null;
+  let current = item;
+  if (!current.emailNotifications) {
+    const hasAudience = (current.participants || []).length > 0
+      || (current.externalRecipients || []).length > 0;
+    if (!hasAudience) return null;
+    try {
+      if (!isConfigured(loadEmailConfig(dataDir))) return null;
+    } catch {
+      return null;
+    }
+    const pendingSvc = getPendingItemsService();
+    const turned = pendingSvc && pendingSvc.rememberEmailOn(current.id);
+    if (!turned || !turned.success || !turned.item) return null;
+    current = turned.item;
+  }
   try {
     const emailConfig = loadEmailConfig(dataDir);
-    const emailResult = await sendPendingNoticeEmail(item, loadUsers(), emailConfig, options || {});
+    const emailResult = await sendPendingNoticeEmail(current, loadUsers(), emailConfig, options || {});
     const svc = getPendingItemsService();
     if (svc && emailResult && (emailResult.updatedLastEmailSentAt || (emailResult.messageIds || []).length)) {
       svc.recordOutboundMessageIds({
-        itemId: item.id,
+        itemId: current.id,
         messageIds: emailResult.messageIds || [],
         timestamp: emailResult.updatedLastEmailSentAt || null
       });
@@ -3798,7 +3844,7 @@ async function deliverPendingEmail(item, options) {
     const receipt = mailReceiptFromSend(emailResult);
     if (svc && receipt) {
       svc.recordMailReceipt({
-        itemId: item.id,
+        itemId: current.id,
         kind: options && options.kind,
         commentId: options && options.commentId,
         fileIds: options && options.kind === 'created' ? [] : (options && options.fileIds),
@@ -3869,7 +3915,7 @@ ipcMain.handle('create-pending-item', async (_event, { actingUsername, payload }
           if (added?.success) {
             result.item = added.item || result.item;
             if (Array.isArray(added.failed) && added.failed.length) result.failed = added.failed;
-            fileIds = ((added.item && added.item.files) || []).map((file) => file && file.id).filter(Boolean);
+            fileIds = Array.isArray(added.addedFileIds) ? added.addedFileIds.filter(Boolean) : [];
           } else {
             result.fileError = added?.error || 'Τα αρχεία δεν αποθηκεύτηκαν';
             if (Array.isArray(added?.failed) && added.failed.length) result.failed = added.failed;
@@ -4000,14 +4046,10 @@ ipcMain.handle('add-pending-item-files', async (_event, { actingUsername, itemId
   try {
     const svc = getPendingItemsService();
     if (!svc) return { success: false, error: 'Δεν είναι διαθέσιμος φάκελος δεδομένων' };
-    const existing = svc.readItem(itemId);
-    const beforeIds = new Set(((existing && existing.files) || []).map((file) => file && file.id));
     const result = svc.addFiles({ actingUsername: auth.username, itemId, newFiles: newFiles || [] });
     if (result.success) {
       const raw = svc.readItem(itemId);
-      const fileIds = ((raw && raw.files) || [])
-        .filter((file) => file && !beforeIds.has(file.id))
-        .map((file) => file.id);
+      const fileIds = Array.isArray(result.addedFileIds) ? result.addedFileIds.filter(Boolean) : [];
       result.email = await deliverPendingEmail(raw, {
         kind: 'activity',
         actorUsername: auth.username,
@@ -6880,8 +6922,9 @@ if (entaxisDir && !fs.existsSync(entaxisDir)) {
 }
 
 // Load all entaxeis
-ipcMain.handle('load-all-entaxeis', async () => {
+ipcMain.handle('load-all-entaxeis', async (_event, options) => {
   try {
+    const skipFiles = !!(options && options.skipFiles);
     const entaxeis = [];
     
     
@@ -6919,7 +6962,7 @@ ipcMain.handle('load-all-entaxeis', async () => {
               
               // Load PDF files from ΑΡΧΕΙΑ_ΕΝΤΑΞΗΣ directory - ASYNC
               const filesDir = path.join(entaxiPath, 'ΑΡΧΕΙΑ_ΕΝΤΑΞΗΣ');
-              if (await pathExists(filesDir)) {
+              if (!skipFiles && await pathExists(filesDir)) {
                 const files = await fs.promises.readdir(filesDir);
                 const pdfFiles = files.filter(file => file.toLowerCase().endsWith('.pdf'));
                 const persistAcceptance = require(path.join(__dirname, '..', 'app', 'core', 'entaxiAcceptancePersist'));
@@ -8398,12 +8441,18 @@ ipcMain.handle('delete-item-from-subfolder', async (event, prosklisiId, parentFo
       throw new Error('Item not found');
     }
     
-    if (isDirectory) {
-      fs.rmSync(itemPath, { recursive: true, force: true });
-    } else {
-      fs.unlinkSync(itemPath);
+    const removedItem = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
+      if (!fs.existsSync(itemPath)) return { success: false, error: 'Item not found' };
+      if (isDirectory) fs.rmSync(itemPath, { recursive: true, force: true });
+      else fs.unlinkSync(itemPath);
+      const pruned = prosklisiFileOps.pruneMissingFileRecords(prosklisiDir);
+      if (!pruned.ok) return { success: false, error: pruned.error };
+      return { success: true };
+    });
+    if (removedItem && removedItem.ok === false && !removedItem.success) {
+      return { success: false, error: removedItem.error || prosklisiFileOps.WRITE_BUSY };
     }
-    prosklisiFileOps.pruneMissingFileRecords(prosklisiDir);
+    if (!removedItem?.success) return removedItem;
 
     logAuditAction({
       type: 'delete',
@@ -8436,12 +8485,18 @@ ipcMain.handle('delete-item-from-folder', async (event, prosklisiId, folderName,
       throw new Error('Item not found');
     }
     
-    if (isDirectory) {
-      fs.rmSync(itemPath, { recursive: true, force: true });
-    } else {
-      fs.unlinkSync(itemPath);
+    const removedItem = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
+      if (!fs.existsSync(itemPath)) return { success: false, error: 'Item not found' };
+      if (isDirectory) fs.rmSync(itemPath, { recursive: true, force: true });
+      else fs.unlinkSync(itemPath);
+      const pruned = prosklisiFileOps.pruneMissingFileRecords(prosklisiDir);
+      if (!pruned.ok) return { success: false, error: pruned.error };
+      return { success: true };
+    });
+    if (removedItem && removedItem.ok === false && !removedItem.success) {
+      return { success: false, error: removedItem.error || prosklisiFileOps.WRITE_BUSY };
     }
-    prosklisiFileOps.pruneMissingFileRecords(prosklisiDir);
+    if (!removedItem?.success) return removedItem;
 
     logAuditAction({
       type: 'delete',
@@ -8578,8 +8633,17 @@ ipcMain.handle('delete-file-from-folder', async (event, prosklisiId, folderName,
       throw new Error('File not found');
     }
     
-    fs.unlinkSync(filePath);
-    prosklisiFileOps.pruneMissingFileRecords(prosklisiDir);
+    const removedFile = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
+      if (!fs.existsSync(filePath)) return { success: false, error: 'File not found' };
+      fs.unlinkSync(filePath);
+      const pruned = prosklisiFileOps.pruneMissingFileRecords(prosklisiDir);
+      if (!pruned.ok) return { success: false, error: pruned.error };
+      return { success: true };
+    });
+    if (removedFile && removedFile.ok === false && !removedFile.success) {
+      return { success: false, error: removedFile.error || prosklisiFileOps.WRITE_BUSY };
+    }
+    if (!removedFile?.success) return removedFile;
     logAuditAction({
       type: 'delete',
       entityType: 'file',
@@ -9075,14 +9139,17 @@ async function loadAllProskliseis(options = {}) {
       return [];
     }
     const proskliseis = [];
-    const prosklisiDirs = fs.readdirSync(dir);
+    const prosklisiDirs = await fs.promises.readdir(dir);
     for (const prosklisiDir of prosklisiDirs) {
       const folderPath = path.join(dir, prosklisiDir);
       const dataFilePath = path.join(folderPath, 'data.json');
-      if (!fs.existsSync(dataFilePath)) continue;
       try {
-        prosklisiFileOps.pruneMissingFileRecords(folderPath);
-        const raw = JSON.parse(fs.readFileSync(dataFilePath, 'utf8'));
+        await fs.promises.access(dataFilePath);
+      } catch {
+        continue;
+      }
+      try {
+        const raw = JSON.parse(await fs.promises.readFile(dataFilePath, 'utf8'));
         raw.linkedProjects = prosklisiCatalogCore.normalizeLinkedProjects(raw.linkedProjects);
         raw.status = prosklisiCatalogCore.normalizeProsklisiStatus(raw.status);
         // Ισχύουσα λήξη από τροποποιήσεις (μόνο στη μνήμη — χωρίς εγγραφή στο hot path φόρτωσης)
@@ -9223,6 +9290,10 @@ ipcMain.handle('save-prosklisi', async (event, prosklisiData) => {
       return { success: false, error: MANDATORY_UPDATE_WRITE_ERROR, mandatoryUpdate: true };
     }
     console.log('Saving prosklisi:', prosklisiData.title);
+    const expectedUpdatedAt = prosklisiData && prosklisiData.__expectedUpdatedAt;
+    if (prosklisiData && Object.prototype.hasOwnProperty.call(prosklisiData, '__expectedUpdatedAt')) {
+      delete prosklisiData.__expectedUpdatedAt;
+    }
     
     // Create proskliseis directory if it doesn't exist
     if (!fs.existsSync(proskliseisDir)) {
@@ -9246,12 +9317,21 @@ ipcMain.handle('save-prosklisi', async (event, prosklisiData) => {
       fs.mkdirSync(attachmentsDir, { recursive: true });
     }
 
+    const saved = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
     const dataFilePath = path.join(prosklisiDir, 'data.json');
     let existingProsklisiData = null;
     if (fs.existsSync(dataFilePath)) {
       try { existingProsklisiData = JSON.parse(fs.readFileSync(dataFilePath, 'utf8')); } catch (_e) { /* ignore */ }
     }
     const existingOnDisk = existingProsklisiData || {};
+    const versionCheck = concurrencyGuards.detectSaveConflict(expectedUpdatedAt, existingOnDisk.updatedAt);
+    if (versionCheck.conflict) {
+      return {
+        success: false,
+        conflict: true,
+        error: 'Κάποιος άλλος αποθήκευσε την πρόσκληση στο μεταξύ. Κλείσε τη φόρμα και άνοιξέ την ξανά, για να μην χαθούν οι δικές του αλλαγές.',
+      };
+    }
 
     // Prepare data to save
     const savedData = { ...prosklisiData };
@@ -9289,6 +9369,7 @@ ipcMain.handle('save-prosklisi', async (event, prosklisiData) => {
             if (!uniqueDest || !prosklisiFileOps.isPathInside(uniqueDest, mainFilesDir)) continue;
             console.log('Copying prosklisi file from:', file.filePath, 'to:', uniqueDest);
             fs.copyFileSync(file.filePath, uniqueDest);
+            prosklisiFileOps.touchProsklisiWriteLock(prosklisiDir);
             const storedName = path.basename(uniqueDest);
             if (!savedData.prosklisiFiles.some((f) => f.fileName === storedName)) {
               const stored = {
@@ -9351,6 +9432,7 @@ ipcMain.handle('save-prosklisi', async (event, prosklisiData) => {
                   copyFolder(srcPath, destItemPath);
                 } else {
                   fs.copyFileSync(srcPath, destItemPath);
+                  prosklisiFileOps.touchProsklisiWriteLock(prosklisiDir);
                 }
               }
             };
@@ -9439,6 +9521,11 @@ ipcMain.handle('save-prosklisi', async (event, prosklisiData) => {
       newValue: finalData
     });
     return { success: true };
+    });
+    if (saved && saved.ok === false && !saved.success) {
+      return { success: false, error: saved.error || prosklisiFileOps.WRITE_BUSY };
+    }
+    return saved;
   } catch (error) {
     console.error('Error saving prosklisi:', error);
     return { success: false, error: error.message };
@@ -9455,14 +9542,30 @@ ipcMain.handle('delete-prosklisi', async (event, prosklisiId) => {
     if (!decision.ok) {
       return { success: false, error: 'Λείπει η ταυτότητα της πρόσκλησης' };
     }
-    const prosklisiDir = path.join(proskliseisDir, prosklisiId);
-    let deletedData = null;
-    const dataFile = path.join(prosklisiDir, 'data.json');
-    if (fs.existsSync(dataFile)) {
-      try { deletedData = JSON.parse(fs.readFileSync(dataFile, 'utf8')); } catch (_e) { /* ignore */ }
+    const held = isEntityLocked('proskliseis', prosklisiId);
+    if (held.locked) {
+      return {
+        success: false,
+        error: 'Η πρόσκληση είναι ανοιχτή για επεξεργασία. Κλείσε την και δοκίμασε ξανά τη διαγραφή.',
+      };
     }
-    
-    if (fs.existsSync(prosklisiDir)) {
+    const prosklisiDir = path.join(proskliseisDir, prosklisiId);
+    if (!fs.existsSync(prosklisiDir)) {
+      throw new Error('Prosklisi directory not found');
+    }
+    const removed = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
+      const heldNow = isEntityLocked('proskliseis', prosklisiId);
+      if (heldNow.locked) {
+        return {
+          success: false,
+          error: 'Η πρόσκληση είναι ανοιχτή για επεξεργασία. Κλείσε την και δοκίμασε ξανά τη διαγραφή.',
+        };
+      }
+      let deletedData = null;
+      const dataFile = path.join(prosklisiDir, 'data.json');
+      if (fs.existsSync(dataFile)) {
+        try { deletedData = JSON.parse(fs.readFileSync(dataFile, 'utf8')); } catch (_e) { /* ignore */ }
+      }
       fs.rmSync(prosklisiDir, { recursive: true, force: true });
       console.log('Prosklisi deleted:', prosklisiId);
       logAuditAction({
@@ -9475,9 +9578,11 @@ ipcMain.handle('delete-prosklisi', async (event, prosklisiId) => {
         newValue: null
       });
       return { success: true };
-    } else {
-      throw new Error('Prosklisi directory not found');
+    });
+    if (removed && removed.ok === false && !removed.success) {
+      return { success: false, error: removed.error || prosklisiFileOps.WRITE_BUSY };
     }
+    return removed;
   } catch (error) {
     console.error('Error deleting prosklisi:', error);
     return { success: false, error: error.message };
@@ -10157,6 +10262,7 @@ ipcMain.handle('upload-prosklisi-files', async (_event, {
     if (!fs.existsSync(attachmentsDir)) fs.mkdirSync(attachmentsDir, { recursive: true });
 
     const targetDir = targetFolder === 'main' ? mainFilesDir : attachmentsDir;
+    const uploaded = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
     const data = JSON.parse(fs.readFileSync(dataFilePath, 'utf8'));
     const prosklisiFiles = [...(data.prosklisiFiles || [])];
     const existingNames = managedFilesCore.collectExistingFileNames(
@@ -10182,6 +10288,7 @@ ipcMain.handle('upload-prosklisi-files', async (_event, {
       const destPath = managedFileRename.resolveInside(targetDir, plan.dest);
       if (!destPath) continue;
       fs.copyFileSync(file.filePath, destPath);
+      prosklisiFileOps.touchProsklisiWriteLock(prosklisiDir);
       if (!plan.replace) {
         prosklisiFiles.push({
           fileName: plan.dest,
@@ -10216,6 +10323,11 @@ ipcMain.handle('upload-prosklisi-files', async (_event, {
       details: `Προστέθηκαν ${added.length} αρχεία στην πρόσκληση`,
     });
     return { success: true, addedCount: added.length, added };
+    });
+    if (uploaded && uploaded.ok === false && !uploaded.success) {
+      return { success: false, error: uploaded.error || prosklisiFileOps.WRITE_BUSY };
+    }
+    return uploaded;
   } catch (error) {
     console.error('Error uploading prosklisi files:', error);
     return { success: false, error: error.message };
@@ -10243,11 +10355,18 @@ ipcMain.handle('rename-prosklisi-file', async (_event, {
       return { success: false, error: 'Η πρόσκληση δεν βρέθηκε' };
     }
     const mainFilesDir = path.join(prosklisiDir, 'ΑΡΧΕΙΑ_ΠΡΟΣΚΛΗΣΗΣ');
-    const renamed = managedFileRename.renameFoundFile(mainFilesDir, oldBase, planned.newName);
-    if (!renamed.ok) return { success: false, error: renamed.error };
-
-    const rewritten = prosklisiFileOps.rewriteRenamedFile(prosklisiDir, oldBase, renamed.newName);
-    if (!rewritten.ok) return { success: false, error: rewritten.error };
+    const renamedResult = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
+      const renamed = managedFileRename.renameFoundFile(mainFilesDir, oldBase, planned.newName);
+      if (!renamed.ok) return { success: false, error: renamed.error };
+      const rewritten = prosklisiFileOps.rewriteRenamedFile(prosklisiDir, oldBase, renamed.newName);
+      if (!rewritten.ok) return { success: false, error: rewritten.error };
+      return { success: true, newName: renamed.newName };
+    });
+    if (renamedResult && renamedResult.ok === false && !renamedResult.success) {
+      return { success: false, error: renamedResult.error || prosklisiFileOps.WRITE_BUSY };
+    }
+    if (!renamedResult?.success) return renamedResult;
+    const renamed = renamedResult;
     const data = JSON.parse(fs.readFileSync(dataFilePath, 'utf8'));
 
     logAuditAction({
@@ -11984,7 +12103,8 @@ ipcMain.handle('save-prosklisi-modification', async (event, modificationData) =>
     if (!fs.existsSync(prosklisiDir)) {
       fs.mkdirSync(prosklisiDir, { recursive: true });
     }
-    
+
+    const savedModification = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
     // Φόρτωση υπαρχουσών τροποποιήσεων
     let modifications = [];
     if (fs.existsSync(modificationsPath)) {
@@ -12025,6 +12145,11 @@ ipcMain.handle('save-prosklisi-modification', async (event, modificationData) =>
       newValue: modificationData
     });
     return { success: true };
+    });
+    if (savedModification && savedModification.ok === false && !savedModification.success) {
+      return { success: false, error: savedModification.error || prosklisiFileOps.WRITE_BUSY };
+    }
+    return savedModification;
   } catch (error) {
     console.error('Error saving prosklisi modification:', error);
     return { success: false, error: error.message };
@@ -12068,7 +12193,8 @@ ipcMain.handle('update-prosklisi-modification', async (event, modificationData) 
     if (!fs.existsSync(modificationsPath)) {
       return { success: false, error: 'Modifications file not found' };
     }
-    
+
+    const updatedModification = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
     // Φόρτωση υπαρχουσών τροποποιήσεων
     let modifications = [];
     const data = fs.readFileSync(modificationsPath, 'utf8');
@@ -12113,6 +12239,11 @@ ipcMain.handle('update-prosklisi-modification', async (event, modificationData) 
       details: 'Ενημέρωση τροποποίησης πρόσκλησης'
     });
     return { success: true };
+    });
+    if (updatedModification && updatedModification.ok === false && !updatedModification.success) {
+      return { success: false, error: updatedModification.error || prosklisiFileOps.WRITE_BUSY };
+    }
+    return updatedModification;
   } catch (error) {
     console.error('Error updating prosklisi modification:', error);
     return { success: false, error: error.message };
@@ -12131,7 +12262,8 @@ ipcMain.handle('delete-prosklisi-modification', async (event, prosklisiId, modif
     if (!fs.existsSync(modificationsPath)) {
       return { success: false, error: 'Modifications file not found' };
     }
-    
+
+    const deletedModification = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
     // Φόρτωση υπαρχουσών τροποποιήσεων
     let modifications = [];
     const data = fs.readFileSync(modificationsPath, 'utf8');
@@ -12183,6 +12315,11 @@ ipcMain.handle('delete-prosklisi-modification', async (event, prosklisiId, modif
       newValue: null
     });
     return { success: true };
+    });
+    if (deletedModification && deletedModification.ok === false && !deletedModification.success) {
+      return { success: false, error: deletedModification.error || prosklisiFileOps.WRITE_BUSY };
+    }
+    return deletedModification;
   } catch (error) {
     console.error('Error deleting prosklisi modification:', error);
     return { success: false, error: error.message };
@@ -17759,19 +17896,34 @@ function getProposalDir(proposalId) {
   return path.join(ensureOrimanthiDir(), proposalId);
 }
 
-function writeProsklisiLinkFile(dataFile, prosklisiData) {
-  safeWriteJSON(dataFile, prosklisiData);
-  const sidecar = path.join(path.dirname(dataFile), 'prosklisi_data.json');
-  if (!fs.existsSync(sidecar)) return;
-  try {
-    const existing = JSON.parse(fs.readFileSync(sidecar, 'utf8'));
-    safeWriteJSON(sidecar, {
-      ...existing,
-      linkedOrimanthiProposals: prosklisiData.linkedOrimanthiProposals,
-      updatedAt: prosklisiData.updatedAt,
-    });
-  } catch (err) {
-    logger.error('sync orimanthi sidecar on prosklisi failed', err && err.message);
+function writeProsklisiLinkFile(dataFile, mutate) {
+  const prosklisiDir = path.dirname(dataFile);
+  const saved = prosklisiFileOps.withProsklisiWriteLock(prosklisiDir, () => {
+    let fresh;
+    try {
+      fresh = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+    } catch (err) {
+      return { ok: false, error: err && err.message };
+    }
+    if (!mutate(fresh)) return { ok: true, skipped: true };
+    fresh.updatedAt = new Date().toISOString();
+    safeWriteJSON(dataFile, fresh);
+    const sidecar = path.join(prosklisiDir, 'prosklisi_data.json');
+    if (!fs.existsSync(sidecar)) return { ok: true };
+    try {
+      const existing = JSON.parse(fs.readFileSync(sidecar, 'utf8'));
+      safeWriteJSON(sidecar, {
+        ...existing,
+        linkedOrimanthiProposals: fresh.linkedOrimanthiProposals,
+        updatedAt: fresh.updatedAt,
+      });
+    } catch (err) {
+      logger.error('sync orimanthi sidecar on prosklisi failed', err && err.message);
+    }
+    return { ok: true };
+  });
+  if (saved && saved.ok === false && !saved.success) {
+    logger.error('prosklisi orimanthi link sync skipped', saved.error);
   }
 }
 
@@ -17786,23 +17938,27 @@ function syncOrimanthiSnapshotsOnProskliseis(proposalId, snapshot) {
       const links = prosklisiCatalogCore.normalizeLinkedOrimanthiProposals(
         prosklisiData.linkedOrimanthiProposals
       );
-      if (!links.length) continue;
-      let updated = false;
-      prosklisiData.linkedOrimanthiProposals = links.map((link) => {
-        if (!link || link.id !== proposalId) return link;
-        updated = true;
-        return {
-          id: proposalId,
-          title: snapshot.title || '',
-          projectCategory: snapshot.projectCategory || '',
-          status: snapshot.status || '',
-          municipalUnit: snapshot.municipalUnit || '',
-        };
+      if (!links.some((link) => link && link.id === proposalId)) continue;
+      writeProsklisiLinkFile(dataFile, (fresh) => {
+        const current = prosklisiCatalogCore.normalizeLinkedOrimanthiProposals(
+          fresh.linkedOrimanthiProposals
+        );
+        let updated = false;
+        const next = current.map((link) => {
+          if (!link || link.id !== proposalId) return link;
+          updated = true;
+          return {
+            id: proposalId,
+            title: snapshot.title || '',
+            projectCategory: snapshot.projectCategory || '',
+            status: snapshot.status || '',
+            municipalUnit: snapshot.municipalUnit || '',
+          };
+        });
+        if (!updated) return false;
+        fresh.linkedOrimanthiProposals = next;
+        return true;
       });
-      if (updated) {
-        prosklisiData.updatedAt = new Date().toISOString();
-        writeProsklisiLinkFile(dataFile, prosklisiData);
-      }
     } catch (err) {
       logger.error('sync orimanthi snapshots on prosklisi failed', err && err.message);
     }
@@ -17819,11 +17975,16 @@ function removeOrimanthiLinksFromProskliseis(proposalId) {
       const prosklisiData = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
       const before = prosklisiData.linkedOrimanthiProposals;
       if (!Array.isArray(before) || !before.length) continue;
-      const next = prosklisiCatalogCore.detachOrimanthiProposal(prosklisiData, proposalId);
-      if (next.length === before.length) continue;
-      prosklisiData.linkedOrimanthiProposals = next;
-      prosklisiData.updatedAt = new Date().toISOString();
-      writeProsklisiLinkFile(dataFile, prosklisiData);
+      const preview = prosklisiCatalogCore.detachOrimanthiProposal(prosklisiData, proposalId);
+      if (preview.length === before.length) continue;
+      writeProsklisiLinkFile(dataFile, (fresh) => {
+        const current = fresh.linkedOrimanthiProposals;
+        if (!Array.isArray(current) || !current.length) return false;
+        const next = prosklisiCatalogCore.detachOrimanthiProposal(fresh, proposalId);
+        if (next.length === current.length) return false;
+        fresh.linkedOrimanthiProposals = next;
+        return true;
+      });
     } catch (err) {
       logger.error('remove orimanthi links from prosklisi failed', err && err.message);
     }

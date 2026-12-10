@@ -15,6 +15,17 @@ function daysFrom(offset) {
   return `${y}-${m}-${day}`;
 }
 
+test('λήξη από τροποποίηση δεν αλλάζει από τη φόρμα της πρόσκλησης', () => {
+  const prosklisi = { deadline: daysFrom(8), modifications: [] };
+  const mods = [{
+    modificationDocumentDate: daysFrom(-10),
+    changes: { deadline: { original: daysFrom(-400), current: daysFrom(8) } },
+  }];
+  assert.equal(psk.isProsklisiDeadlineControlledByModification(prosklisi, mods), true);
+  assert.equal(psk.getEffectiveProsklisiDeadline({ deadline: daysFrom(40) }, mods), daysFrom(8));
+  assert.equal(psk.isProsklisiDeadlineControlledByModification({ deadline: daysFrom(8) }, []), false);
+});
+
 test('ισχύουσα λήξη από τελευταία τροποποίηση, όχι από την παλιά ρίζα', () => {
   const effective = psk.getEffectiveProsklisiDeadline(
     { deadline: daysFrom(-400) },

@@ -884,6 +884,17 @@ function emailProblemText(email, savedWord) {
   return `${savedWord}, αλλά το email δεν έφυγε.`;
 }
 
+function skippedSendWarning(email, expected) {
+  if (!expected || !email || !email.skipped) return '';
+  return 'Δεν στάλθηκε email.';
+}
+
+function skippedFileWarning(email) {
+  const names = email && Array.isArray(email.skippedFiles) ? email.skippedFiles.filter(Boolean) : [];
+  if (!names.length) return '';
+  return `Δεν εστάλησαν με email: ${names.join(', ')}.`;
+}
+
 function initialsOf(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   const letters = `${parts[0] ? parts[0].charAt(0) : ''}${parts[1] ? parts[1].charAt(0) : ''}`;
@@ -949,11 +960,12 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
   const [personQuery, setPersonQuery] = useState('');
   const threadRef = useRef(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (options) => {
     if (!actingUsername) return;
+    const quiet = !!(options && options.quiet);
     const res = await ipcRenderer.invoke('load-pending-items', { actingUsername });
     if (!res?.success) {
-      showToast(res?.error || 'Δεν φορτώθηκαν οι εκκρεμότητες', 'error');
+      if (!quiet) showToast(res?.error || 'Δεν φορτώθηκαν οι εκκρεμότητες', 'error');
       return;
     }
     setItems(res.items || []);
@@ -964,6 +976,7 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
   useEffect(() => {
     if (!isOpen) return undefined;
     load();
+    const timer = setInterval(() => { load({ quiet: true }); }, 15000);
     ipcRenderer.invoke('list-pending-colleagues', { actingUsername }).then((res) => {
       if (res?.success) setColleagues(res.users || []);
     }).catch(() => {});
@@ -975,7 +988,10 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
       setEmailBlocked(!!res?.decryptFailed);
     }).catch(() => {});
     const unsub = ipcRenderer.on('pending-items-changed', () => { load(); });
-    return () => { if (typeof unsub === 'function') unsub(); };
+    return () => {
+      clearInterval(timer);
+      if (typeof unsub === 'function') unsub();
+    };
   }, [isOpen, load, actingUsername]);
 
   const visible = useMemo(
@@ -1042,7 +1058,10 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
       const missingEmail = emailOn
         ? pendingItems.namesWithoutEmail(editing.participants, colleagues)
         : [];
-      const mailProblem = emailProblemText(res.email, 'Η εκκρεμότητα αποθηκεύτηκε');
+      const mailProblem = [
+        emailProblemText(res.email, 'Η εκκρεμότητα αποθηκεύτηκε'),
+        skippedFileWarning(res.email)
+      ].filter(Boolean).join(' ');
       const fileProblem = res.fileError
         || (Array.isArray(res.failed) && res.failed.length ? `Δεν μπήκαν όλα τα αρχεία: ${res.failed.join(', ')}` : '');
       const quietEmail = !mailProblem && missingEmail.length
@@ -1090,7 +1109,11 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
       }
       setDraft('');
       await load();
-      const mailProblem = emailProblemText(res.email, 'Το μήνυμα γράφτηκε');
+      const mailProblem = [
+        emailProblemText(res.email, 'Το μήνυμα γράφτηκε'),
+        skippedSendWarning(res.email, willEmail),
+        skippedFileWarning(res.email)
+      ].filter(Boolean).join(' ');
       if (mailProblem) showToast(mailProblem, 'warning');
     } finally {
       setBusy(false);
@@ -1128,7 +1151,11 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
       if (Array.isArray(res.failed) && res.failed.length) {
         showToast(`Δεν μπήκαν όλα τα αρχεία: ${res.failed.join(', ')}`, 'warning');
       }
-      const mailProblem = emailProblemText(res.email, 'Το αρχείο μπήκε');
+      const mailProblem = [
+        emailProblemText(res.email, 'Το αρχείο μπήκε'),
+        skippedSendWarning(res.email, willEmail),
+        skippedFileWarning(res.email)
+      ].filter(Boolean).join(' ');
       if (mailProblem) showToast(mailProblem, 'warning');
       await load();
     } finally {

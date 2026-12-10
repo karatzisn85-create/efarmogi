@@ -7331,11 +7331,15 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
 
   useEffect(() => {
     refreshPendingCount();
+    const timer = setInterval(refreshPendingCount, 45000);
     const unsub = ipcRenderer?.on?.('pending-items-changed', (payload) => {
       refreshPendingCount();
       if (payload?.message) showToast(payload.message, 'info');
     });
-    return () => { if (typeof unsub === 'function') unsub(); };
+    return () => {
+      clearInterval(timer);
+      if (typeof unsub === 'function') unsub();
+    };
   }, [refreshPendingCount, showToast]);
 
   const openTaskAssignmentsFromToast = useCallback((taskId) => {

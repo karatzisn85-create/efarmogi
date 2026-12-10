@@ -506,6 +506,8 @@ const CrossTabLink = styled.button`
 `;
 
 const ProsklisisItem = styled.div`
+  content-visibility: auto;
+  contain-intrinsic-size: auto 168px;
   background: ${(p) => (p.$muted
     ? 'linear-gradient(135deg, rgba(248, 250, 252, 0.95) 0%, rgba(241, 245, 249, 0.92) 100%)'
     : 'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.95) 100%)')};
@@ -1076,8 +1078,7 @@ const DownloadFileBtn = styled(FileIconBtn)`
 const TextDetailOverlay = styled.div`
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(15, 23, 42, 0.5);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.55);
   z-index: 10100;
   display: flex;
   align-items: center;
@@ -1215,7 +1216,6 @@ function ProsklisisManager({
   const { showToast } = useToast();
   const canManageWorkflow = showNewProsklisiButton(userRole);
   const [proskliseis, setProskliseis] = useState([]);
-  const [filteredProskliseis, setFilteredProskliseis] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingProsklisi, setEditingProsklisi] = useState(null);
@@ -1254,6 +1254,8 @@ function ProsklisisManager({
   const catalogDirtyRef = useRef(false);
   const suspendedRef = useRef(false);
   const handledCloseRequestRef = useRef(0);
+  const proskliseisRef = useRef(proskliseis);
+  proskliseisRef.current = proskliseis;
   const [listScrollRestoreTick, setListScrollRestoreTick] = useState(0);
 
   const captureListScroll = useCallback(() => {
@@ -1362,61 +1364,98 @@ function ProsklisisManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, keepAlive]);
 
-  useEffect(() => {
-    filterProskliseis();
-  }, [proskliseis, prosklisiModifications, relatedEntaxeisByProsklisi, searchTerm, projectFilter, quickSearchStatus, advancedFilters, selectedProsklisiId, showExpiringSoonOnly, showUnlinkedOnly, showWithModificationsOnly, sortByDeadline]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filteredProskliseis = useMemo(() => {
+    const diavgeiaAdaById = {};
+    proskliseis.forEach((p) => {
+      if (p?.prosklisiId) {
+        diavgeiaAdaById[p.prosklisiId] = getProsklisiDiavgeiaAdaText(
+          p,
+          prosklisiModifications[p.prosklisiId] || []
+        );
+      }
+    });
+    const relatedEntaxiCountById = {};
+    Object.keys(relatedEntaxeisByProsklisi || {}).forEach((id) => {
+      relatedEntaxiCountById[id] = (relatedEntaxeisByProsklisi[id] || []).length;
+    });
+    const filtered = applyProsklisiAdvancedFilters(proskliseis, {
+      projectFilter,
+      advancedFilters,
+      modificationsById: prosklisiModifications,
+      selectedProsklisiId,
+      diavgeiaAdaById,
+      relatedEntaxiCountById,
+    });
+    return applyProsklisiDailyFilters(filtered, {
+      searchTerm,
+      quickSearchStatus,
+      showExpiringSoonOnly,
+      showUnlinkedOnly,
+      showWithModificationsOnly,
+      sortByDeadline,
+      modificationsById: prosklisiModifications,
+      diavgeiaAdaById,
+    });
+  }, [
+    proskliseis,
+    prosklisiModifications,
+    relatedEntaxeisByProsklisi,
+    searchTerm,
+    projectFilter,
+    quickSearchStatus,
+    advancedFilters,
+    selectedProsklisiId,
+    showExpiringSoonOnly,
+    showUnlinkedOnly,
+    showWithModificationsOnly,
+    sortByDeadline,
+  ]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) return undefined;
     let isActive = true;
     const checkLocks = async () => {
+      const current = proskliseisRef.current;
+      if (!isActive || !current.length) return;
+      const newLocks = {};
+      const BATCH_SIZE = 10;
+      for (let i = 0; i < current.length; i += BATCH_SIZE) {
+        if (!isActive) return;
+        if (i > 0) await new Promise((resolve) => setTimeout(resolve, 80));
+        const batch = current.slice(i, i + BATCH_SIZE);
+        await Promise.all(batch.map(async (prosklisi) => {
+          try {
+            const lockStatus = await ipcRenderer.invoke('check-entity-lock', 'proskliseis', prosklisi.prosklisiId);
+            newLocks[prosklisi.prosklisiId] = lockStatus.locked
+              ? (lockStatus.lockedBy || true)
+              : false;
+          } catch {
+            newLocks[prosklisi.prosklisiId] = false;
+          }
+        }));
+      }
       if (!isActive) return;
-      setProskliseis(currentProskliseis => {
-        if (!currentProskliseis || currentProskliseis.length === 0) return currentProskliseis;
-        const BATCH_SIZE = 10;
-        const batches = [];
-        for (let i = 0; i < currentProskliseis.length; i += BATCH_SIZE) batches.push(currentProskliseis.slice(i, i + BATCH_SIZE));
-        Promise.all(
-          batches.map(async (batch, batchIndex) => {
-            if (batchIndex > 0) await new Promise(resolve => setTimeout(resolve, 100));
-            const batchLocks = {};
-            await Promise.all(
-              batch.map(async (prosklisi) => {
-                try {
-                  const lockStatus = await ipcRenderer.invoke('check-entity-lock', 'proskliseis', prosklisi.prosklisiId);
-                  batchLocks[prosklisi.prosklisiId] = lockStatus.locked
-                    ? (lockStatus.lockedBy || true)
-                    : false;
-                } catch (error) {
-                  setProsklisiLocks(prevLocks => { batchLocks[prosklisi.prosklisiId] = prevLocks[prosklisi.prosklisiId] || false; return prevLocks; });
-                }
-              })
-            );
-            return batchLocks;
-          })
-        ).then(batchResults => {
-          if (!isActive) return;
-          const newLocks = Object.assign({}, ...batchResults);
-          setProsklisiLocks(prevLocks => {
-            const hasChanges = Object.keys(newLocks).some(id => newLocks[id] !== prevLocks[id]);
-            if (hasChanges) return newLocks;
-            return prevLocks;
-          });
-        }).catch(() => {});
-        return currentProskliseis;
+      setProsklisiLocks((prevLocks) => {
+        const ids = Object.keys(newLocks);
+        const hasChanges = ids.length !== Object.keys(prevLocks).length
+          || ids.some((id) => newLocks[id] !== prevLocks[id]);
+        return hasChanges ? newLocks : prevLocks;
       });
     };
-    let intervalId = null;
-    const timeoutId = setTimeout(() => {
-      checkLocks();
-      intervalId = setInterval(() => { if (isActive) checkLocks(); }, 8000);
-    }, 2000);
-    return () => { isActive = false; if (timeoutId) clearTimeout(timeoutId); if (intervalId) clearInterval(intervalId); };
-  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+    const timeoutId = setTimeout(checkLocks, 500);
+    const intervalId = setInterval(() => {
+      if (isActive) checkLocks();
+    }, 8000);
+    return () => {
+      isActive = false;
+      clearTimeout(timeoutId);
+      clearInterval(intervalId);
+    };
+  }, [isOpen, proskliseis.length]);
 
   const loadRelatedEntaxeis = async () => {
     try {
-      const entaxeis = await ipcRenderer.invoke('load-all-entaxeis');
+      const entaxeis = await ipcRenderer.invoke('load-all-entaxeis', { skipFiles: true });
       const map = {};
       (entaxeis || []).forEach((entaxi) => {
         const pid = entaxi?.prosklisiId;
@@ -1449,7 +1488,6 @@ function ProsklisisManager({
         return list.find((p) => p.prosklisiId === prev.prosklisiId) || null;
       });
       loadRelatedEntaxeis();
-      loadProsklisiLocks(list);
     } catch (error) {
       console.error('Error loading proskliseis:', error);
       setProskliseis([]);
@@ -1458,62 +1496,6 @@ function ProsklisisManager({
     } finally {
       if (!silent) setLoading(false);
     }
-  };
-
-  const loadProsklisiLocks = async (list = proskliseis) => {
-    try {
-      const locks = {};
-      await Promise.all((list || []).map(async (prosklisi) => {
-        try {
-          const lockStatus = await ipcRenderer.invoke('check-entity-lock', 'proskliseis', prosklisi.prosklisiId);
-          locks[prosklisi.prosklisiId] = lockStatus.locked
-            ? (lockStatus.lockedBy || true)
-            : false;
-        } catch {
-          locks[prosklisi.prosklisiId] = false;
-        }
-      }));
-      setProsklisiLocks(locks);
-    } catch (error) {
-      console.error('Error loading prosklisi locks:', error);
-    }
-  };
-
-  /* ── Filtering ── */
-
-  const filterProskliseis = () => {
-    const diavgeiaAdaById = {};
-    proskliseis.forEach((p) => {
-      if (p?.prosklisiId) {
-        diavgeiaAdaById[p.prosklisiId] = getProsklisiDiavgeiaAdaText(
-          p,
-          prosklisiModifications[p.prosklisiId] || []
-        );
-      }
-    });
-    const relatedEntaxiCountById = {};
-    Object.keys(relatedEntaxeisByProsklisi || {}).forEach((id) => {
-      relatedEntaxiCountById[id] = (relatedEntaxeisByProsklisi[id] || []).length;
-    });
-    let filtered = applyProsklisiAdvancedFilters(proskliseis, {
-      projectFilter,
-      advancedFilters,
-      modificationsById: prosklisiModifications,
-      selectedProsklisiId,
-      diavgeiaAdaById,
-      relatedEntaxiCountById,
-    });
-    filtered = applyProsklisiDailyFilters(filtered, {
-      searchTerm,
-      quickSearchStatus,
-      showExpiringSoonOnly,
-      showUnlinkedOnly,
-      showWithModificationsOnly,
-      sortByDeadline,
-      modificationsById: prosklisiModifications,
-      diavgeiaAdaById,
-    });
-    setFilteredProskliseis(filtered);
   };
 
   /* ── Handlers ── */
@@ -1606,10 +1588,16 @@ function ProsklisisManager({
       nextMods,
       previous
     );
-    if (!Object.keys(fields).length) return true;
+    const patch = {};
+    Object.keys(fields).forEach((key) => {
+      if (String(fields[key] ?? '') !== String((baseProsklisi || {})[key] ?? '')) {
+        patch[key] = fields[key];
+      }
+    });
+    if (!Object.keys(patch).length) return true;
     return saveProsklisiFieldPatch(
       prosklisiId,
-      fields,
+      patch,
       'Η τροποποίηση αποθηκεύτηκε, αλλά τα στοιχεία της πρόσκλησης δεν ενημερώθηκαν'
     );
   };
@@ -1766,13 +1754,16 @@ function ProsklisisManager({
         const baseProsklisi = proskliseis.find((p) => p.prosklisiId === prosklisiId);
         if (baseProsklisi) {
           const fields = getProsklisiSyncedFieldsAfterRemoval(baseProsklisi, deleted, remaining);
-          const changed = Object.keys(fields).some((key) => (
-            String(fields[key] ?? '') !== String(baseProsklisi[key] ?? '')
-          ));
-          if (changed) {
+          const patch = {};
+          Object.keys(fields).forEach((key) => {
+            if (String(fields[key] ?? '') !== String(baseProsklisi[key] ?? '')) {
+              patch[key] = fields[key];
+            }
+          });
+          if (Object.keys(patch).length) {
             await saveProsklisiFieldPatch(
               prosklisiId,
-              fields,
+              patch,
               'Η τροποποίηση διαγράφηκε, αλλά τα στοιχεία της πρόσκλησης δεν ενημερώθηκαν'
             );
           }
@@ -2060,7 +2051,7 @@ function ProsklisisManager({
     },
   };
 
-  const groupListForCurrentTab = () => {
+  const groupListForCurrentTab = useMemo(() => {
     const list = tabPartition[viewTab] || [];
     if (viewTab === PROSKLISI_VIEW_TABS.SUBMITTED) {
       return list.length ? [['Υποβληθείσες', list]] : [];
@@ -2080,7 +2071,7 @@ function ProsklisisManager({
       });
     }
     return Object.entries(groups).filter(([, rows]) => rows.length > 0);
-  };
+  }, [tabPartition, viewTab, sortByDeadline, showExpiringSoonOnly, prosklisiModifications]);
 
   const getGroupStyle = (name) => {
     switch (name) {
@@ -2424,8 +2415,8 @@ function ProsklisisManager({
               )}
             </NoDataMessage>
           ) : (
-            <ProsklisisList>
-              {groupListForCurrentTab().map(([groupName, groupProskliseis]) => {
+            <ProsklisisList style={(nestedModalOpen || selectedDetailProsklisi || isExportDialogOpen) ? { visibility: 'hidden' } : undefined}>
+              {groupListForCurrentTab.map(([groupName, groupProskliseis]) => {
                 const gs = getGroupStyle(groupName);
                 const isExpiredTab = viewTab === PROSKLISI_VIEW_TABS.EXPIRED;
                 return (
@@ -2901,11 +2892,10 @@ function ProsklisisManager({
         isOpen={fileManagerOpen.isOpen}
         suspended={!isOpen}
         onMinimize={handleMinimize}
-        onClose={() => {
+        onClose={(changed) => {
           setFileManagerOpen({ isOpen: false, prosklisiId: null, prosklisiTitle: '' });
           requestListScrollRestore();
-          catalogDirtyRef.current = true;
-          void loadProskliseis({ silent: true });
+          if (changed) void loadProskliseis({ silent: true });
         }}
         prosklisiId={fileManagerOpen.prosklisiId}
         prosklisiTitle={fileManagerOpen.prosklisiTitle}

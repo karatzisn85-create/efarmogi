@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import styled from 'styled-components';
 import { v4 as uuidv4 } from 'uuid';
@@ -119,6 +119,14 @@ function ProsklisisForm({ isOpen, suspended = false, onClose, onSave, editingPro
     setShowProjectDropdown(false);
     setShowOrimanthiDropdown(false);
   }, [editingProsklisi, isOpen]);
+
+  const deadlineLockedByModification = useMemo(
+    () => prosklisiCatalog.isProsklisiDeadlineControlledByModification(
+      editingProsklisi,
+      editingProsklisi?.modifications
+    ),
+    [editingProsklisi]
+  );
 
   // Φόρτωση έργων
   useEffect(() => {
@@ -466,6 +474,7 @@ function ProsklisisForm({ isOpen, suspended = false, onClose, onSave, editingPro
         prosklisiId: editingProsklisi?.prosklisiId || formData.prosklisiId || uuidv4(),
         createdAt: editingProsklisi?.createdAt || formData.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        __expectedUpdatedAt: editingProsklisi?.updatedAt || '',
         prosklisiFolders: formData.prosklisiFolders || [],
         diavgeiaAda: diavgeiaMeta?.ada || '',
         diavgeiaMeta: diavgeiaMeta || null,
@@ -579,9 +588,16 @@ function ProsklisisForm({ isOpen, suspended = false, onClose, onSave, editingPro
                 <Label>Ημερομηνία Λήξης Υποβολής</Label>
                 <Input
                   type="date"
+                  data-testid="psk-form-deadline"
                   value={formData.deadline}
+                  disabled={deadlineLockedByModification}
                   onChange={(e) => handleInputChange('deadline', e.target.value)}
                 />
+                {deadlineLockedByModification && (
+                  <ErrorMessage style={{ color: '#64748b' }} data-testid="psk-form-deadline-locked">
+                    Η λήξη έχει αλλάξει από τροποποίηση. Για να την αλλάξεις, κάνε επίσημη τροποποίηση.
+                  </ErrorMessage>
+                )}
                 {errors.deadline && <ErrorMessage>{errors.deadline}</ErrorMessage>}
               </FormGroup>
 

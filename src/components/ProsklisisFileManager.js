@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import styled from 'styled-components';
 import { safeFileDialog } from '../utils/safeDialogs';
 import { useToast } from './ToastProvider';
@@ -26,8 +26,7 @@ const C = {
 const Overlay = styled.div`
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(15, 23, 42, 0.65);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.55);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -551,6 +550,13 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
   const [loading, setLoading] = useState(false);
   const [renameTarget, setRenameTarget] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const sessionChangedRef = useRef(false);
+
+  const closeManager = () => {
+    const changed = sessionChangedRef.current;
+    sessionChangedRef.current = false;
+    onClose(changed);
+  };
 
   const registryEntries = useMemo(
     () => collectProsklisiRegistryEntries(registrySource),
@@ -559,6 +565,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
 
   useEffect(() => {
     if (isOpen && prosklisiId) {
+      sessionChangedRef.current = false;
       setExpandedGroupIds({});
       setSelectedFiles(new Set());
       setOpenCardIds({});
@@ -597,11 +604,11 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
         return;
       }
       e.stopPropagation();
-      onClose();
+      closeManager();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, suspended, onClose, renameTarget]);
+  }, [isOpen, suspended, renameTarget]);
 
   const loadFiles = async () => {
     setLoading(true);
@@ -648,6 +655,11 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
     } finally {
       setLoading(false);
     }
+  };
+
+  const reloadAfterEdit = async () => {
+    sessionChangedRef.current = true;
+    await loadFiles();
   };
 
   const toggleFileGroup = (groupKey, defaultOpen = false) => {
@@ -844,7 +856,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
         );
       }
       setSelectedFiles(new Set());
-      await loadFiles();
+      await reloadAfterEdit();
     } catch (error) {
       console.error('Error uploading prosklisi files:', error);
       showToast('Σφάλμα προσθήκης αρχείων: ' + error.message, 'error');
@@ -890,7 +902,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
     }
     showToast('Η ομαδοποίηση ολοκληρώθηκε', 'success');
     setSelectedFiles(new Set());
-    await loadFiles();
+    await reloadAfterEdit();
   };
 
   const handleCreateEmptyGroup = async (submissionId = '') => {
@@ -921,7 +933,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
       return;
     }
     showToast('Η ομάδα δημιουργήθηκε', 'success');
-    await loadFiles();
+    await reloadAfterEdit();
   };
 
   const handleCreateSubgroup = async (parentGroup) => {
@@ -955,7 +967,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
     }
     showToast('Η υποομάδα δημιουργήθηκε', 'success');
     setExpandedGroupIds((prev) => ({ ...prev, [String(parentGroup.id)]: true }));
-    await loadFiles();
+    await reloadAfterEdit();
   };
 
   const handleBulkDelete = async () => {
@@ -980,7 +992,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
     }
     showToast(names.length === 1 ? 'Το αρχείο διαγράφηκε' : `Διαγράφηκαν ${names.length} αρχεία`, 'success');
     setSelectedFiles(new Set());
-    await loadFiles();
+    await reloadAfterEdit();
   };
 
   const handleUploadFolder = async (submissionId = '') => {
@@ -1027,7 +1039,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
           : `Προστέθηκε ο φάκελος «${folderTitle}» με ${imported.fileCount || pickedFiles.length} αρχεία`,
         'success'
       );
-      await loadFiles();
+      await reloadAfterEdit();
     } catch (error) {
       console.error('Error uploading prosklisi folder:', error);
       showToast('Σφάλμα προσθήκης φακέλου: ' + error.message, 'error');
@@ -1123,7 +1135,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
       });
       if (result && result.success) {
         showToast('Το αρχείο αφαιρέθηκε από την πρόσκληση', 'success');
-        await loadFiles();
+        await reloadAfterEdit();
       } else {
         showToast((result && result.error) || 'Αποτυχία αφαίρεσης', 'error');
       }
@@ -1167,7 +1179,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
       return result;
     }
     showToast('Το αρχείο μετονομάστηκε', 'success');
-    await loadFiles();
+    await reloadAfterEdit();
     return result;
   };
 
@@ -1176,7 +1188,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
       try {
         const result = await ipcRenderer.invoke('delete-prosklisi-file', prosklisiId, fileName, targetFolder);
         if (result.success) {
-          await loadFiles(); // Reload files
+          await reloadAfterEdit(); // Reload files
         } else {
           showToast('Σφάλμα διαγραφής αρχείου: ' + result.error, 'error');
         }
@@ -1580,7 +1592,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
       try {
         const result = await ipcRenderer.invoke('delete-prosklisi-folder', prosklisiId, folderName, targetFolder);
         if (result.success) {
-          await loadFiles(); // Reload files and folders
+          await reloadAfterEdit(); // Reload files and folders
         } else {
           showToast('Σφάλμα διαγραφής φακέλου: ' + result.error, 'error');
         }
@@ -1603,7 +1615,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
       try {
         const result = await ipcRenderer.invoke('delete-prosklisi-group', prosklisiId, groupId);
         if (result.success) {
-          await loadFiles(); // Reload files and groups
+          await reloadAfterEdit(); // Reload files and groups
         } else {
           showToast('Σφάλμα διαγραφής ομάδας: ' + result.error, 'error');
         }
@@ -1834,7 +1846,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
     }
     setMarkingKey('');
     setOpenCardIds((prev) => ({ ...prev, [card.key]: true, [submissionId]: true }));
-    await loadFiles();
+    await reloadAfterEdit();
   };
 
   const createManualSubmission = async () => {
@@ -1859,7 +1871,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
     if (result.submission?.id) {
       setOpenCardIds((prev) => ({ ...prev, [result.submission.id]: true }));
     }
-    await loadFiles();
+    await reloadAfterEdit();
   };
 
   const looseFileCount = shelf.unassignedFiles.length
@@ -1875,7 +1887,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
 
   return (
     <>
-    <Overlay data-testid="psk-files-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <Overlay data-testid="psk-files-modal" onClick={(e) => e.target === e.currentTarget && closeManager()}>
       <Modal>
         <Header>
           <Title>📁 Αρχεία Πρόσκλησης: {prosklisiTitle}</Title>
@@ -1902,7 +1914,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
                 </PillBtn>
               </>
             )}
-            <CloseButton onClick={onClose}>✖</CloseButton>
+            <CloseButton onClick={closeManager}>✖</CloseButton>
           </HeaderActions>
         </Header>
         <HeaderDivider />

@@ -27,17 +27,22 @@ function sleepSync(ms) {
   }
 }
 
-function isLockStale(lockPath) {
+function isLockStale(lockPath, staleMs = STALE_MS) {
   try {
     const raw = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
-    return !raw.ts || (Date.now() - raw.ts) > STALE_MS;
+    const limit = Number(staleMs) > 0 ? Number(staleMs) : STALE_MS;
+    return !raw.ts || (Date.now() - raw.ts) > limit;
   } catch {
     return true;
   }
 }
 
-function acquireServiceLock(lockPath) {
-  const payload = JSON.stringify({ pid: process.pid, host: os.hostname(), ts: Date.now() });
+function lockPayload() {
+  return JSON.stringify({ pid: process.pid, host: os.hostname(), ts: Date.now() });
+}
+
+function acquireServiceLock(lockPath, staleMs = STALE_MS) {
+  const payload = lockPayload();
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
@@ -45,7 +50,7 @@ function acquireServiceLock(lockPath) {
       return true;
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
-      if (isLockStale(lockPath)) {
+      if (isLockStale(lockPath, staleMs)) {
         try { fs.unlinkSync(lockPath); } catch {}
         continue;
       }
@@ -56,12 +61,16 @@ function acquireServiceLock(lockPath) {
   return false;
 }
 
+function refreshServiceLock(lockPath) {
+  fs.writeFileSync(lockPath, lockPayload());
+}
+
 function releaseServiceLock(lockPath) {
   try { fs.unlinkSync(lockPath); } catch {}
 }
 
-function withServiceLock(lockPath, fn) {
-  const acquired = acquireServiceLock(lockPath);
+function withServiceLock(lockPath, fn, staleMs = STALE_MS) {
+  const acquired = acquireServiceLock(lockPath, staleMs);
   // Χωρίς αποκλειστικό κλείδωμα δεν γράφουμε: δύο ταυτόχρονες ενημερώσεις
   // στο ευρετήριο θα μπορούσαν να σβήσουν η μία την άλλη.
   if (!acquired) {
@@ -77,6 +86,7 @@ function withServiceLock(lockPath, fn) {
 
 module.exports = {
   acquireServiceLock,
+  refreshServiceLock,
   releaseServiceLock,
   withServiceLock,
   STALE_MS,

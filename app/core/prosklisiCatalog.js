@@ -210,6 +210,14 @@
     return (prosklisi && prosklisi.deadline) || '';
   }
 
+  function isProsklisiDeadlineControlledByModification(prosklisi, modifications) {
+    var mods = modifications || (prosklisi && prosklisi.modifications) || [];
+    if (!mods.length) return false;
+    var original = toProsklisiDateInputValue(getOriginalProsklisiDeadline(prosklisi, mods));
+    var effective = toProsklisiDateInputValue(getEffectiveProsklisiDeadline(prosklisi, mods));
+    return !!effective && original !== effective;
+  }
+
   var PROSKLISI_SYNC_FIELDS = ['title', 'axis', 'fundingSource', 'code', 'deadline', 'budgetRange', 'status'];
 
   function modificationExplicitlyChangesField(mod, field) {
@@ -1113,6 +1121,7 @@
     parseProsklisiDeadline: parseProsklisiDeadline,
     getEffectiveProsklisiDeadline: getEffectiveProsklisiDeadline,
     getOriginalProsklisiDeadline: getOriginalProsklisiDeadline,
+    isProsklisiDeadlineControlledByModification: isProsklisiDeadlineControlledByModification,
     sortModificationsChronologically: sortModificationsChronologically,
     modificationExplicitlyChangesDeadline: modificationExplicitlyChangesDeadline,
     getProsklisiDeadlineAfterModificationRemoval: getProsklisiDeadlineAfterModificationRemoval,

@@ -145,6 +145,38 @@ function createPendingItemsService(deps) {
     return resolved === root || resolved.startsWith(root + path.sep);
   }
 
+  function isFileInsideDir(filePath, dirPath) {
+    const resolved = path.resolve(filePath);
+    const dir = path.resolve(dirPath);
+    const rel = path.relative(dir, resolved);
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  }
+
+  // Η διαδρομή που γράφτηκε μπορεί να είναι του υπολογιστή που ανέβασε το αρχείο.
+  // Στον άλλον υπολογιστή το αντίγραφο είναι στον φάκελο ARXEIA αυτής της εκκρεμότητας.
+  function findPendingFileOnDisk(filesDir, file) {
+    const root = path.resolve(filesDir);
+    const names = [];
+    const pushName = (name) => {
+      const clean = String(name || '').trim();
+      if (!clean || names.includes(clean)) return;
+      names.push(clean);
+    };
+    if (file) {
+      pushName(file.name);
+      if (file.path) pushName(path.basename(file.path));
+    }
+    const candidates = names.map((name) => path.resolve(path.join(root, name)));
+    if (file && file.path) candidates.push(path.resolve(file.path));
+    for (const candidate of candidates) {
+      if (!isFileInsideDir(candidate, root)) continue;
+      try {
+        if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate;
+      } catch { /* επόμενο */ }
+    }
+    return null;
+  }
+
   function readItem(id) {
     const fp = getItemDataPath(id);
     if (!fs.existsSync(fp)) return null;
@@ -391,6 +423,28 @@ function createPendingItemsService(deps) {
     }
   }
 
+  const SAVE_BUSY = 'Δεν αποθηκεύτηκε. Κάποιος άλλος γράφει την ίδια στιγμή. Δοκίμασε ξανά.';
+
+  // Ξαναδιαβάζει μέσα στο κλείδωμα, ώστε μήνυμα που πρόλαβε άλλος να μην σβηστεί.
+  function commitExisting(itemId, mutate) {
+    let outcome;
+    try {
+      outcome = withServiceLock(getWriteLockPath(), () => {
+        if (typeof deps.beforeCommit === 'function') deps.beforeCommit(itemId);
+        const fresh = readItem(itemId);
+        if (!fresh) return { error: 'Η εκκρεμότητα δεν βρέθηκε' };
+        const next = mutate(fresh);
+        if (!next || next.error || next.duplicate) return next || { error: SAVE_BUSY };
+        writeItem(next.item);
+        return { item: next.item };
+      });
+    } catch (err) {
+      return { error: err?.message || 'Αποτυχία αποθήκευσης' };
+    }
+    if (!outcome) return { error: SAVE_BUSY };
+    return outcome;
+  }
+
   function createItem({ actingUsername, payload }) {
     const user = actorUser(actingUsername);
     if (!pendingCore.canCreatePending(user)) {
@@ -430,11 +484,16 @@ function createPendingItemsService(deps) {
       outboundMessageIds: [],
       lastEmailSentAt: null
     };
+    let created = false;
     try {
-      withServiceLock(getWriteLockPath(), () => writeItem(item));
+      created = withServiceLock(getWriteLockPath(), () => {
+        writeItem(item);
+        return true;
+      });
     } catch (err) {
       return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
     }
+    if (!created) return { success: false, error: SAVE_BUSY };
     return { success: true, item: sanitizeItem(item, loadUsers()), addedParticipants: participants };
   }
 
@@ -477,24 +536,22 @@ function createPendingItemsService(deps) {
     const emailFlag = payload && payload.emailNotifications != null
       ? !!payload.emailNotifications && (participants.length > 0 || external.recipients.length > 0) && systemEmailOn()
       : !!gate.item.emailNotifications;
-    const updated = {
-      ...gate.item,
-      title,
-      note,
-      dueDate: due || null,
-      participants,
-      externalRecipients: external.recipients,
-      emailNotifications: emailFlag,
-      updatedAt: new Date().toISOString()
-    };
-    try {
-      withServiceLock(getWriteLockPath(), () => writeItem(updated));
-    } catch (err) {
-      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
-    }
+    const outcome = commitExisting(itemId, (fresh) => ({
+      item: {
+        ...fresh,
+        title,
+        note,
+        dueDate: due || null,
+        participants,
+        externalRecipients: external.recipients,
+        emailNotifications: emailFlag,
+        updatedAt: new Date().toISOString()
+      }
+    }));
+    if (outcome.error) return { success: false, error: outcome.error };
     return {
       success: true,
-      item: sanitizeItem(updated, loadUsers()),
+      item: sanitizeItem(outcome.item, loadUsers()),
       addedParticipants: added,
       addedExternal
     };
@@ -508,19 +565,17 @@ function createPendingItemsService(deps) {
     }
     const next = status === 'done' ? 'done' : 'open';
     const now = new Date().toISOString();
-    const updated = {
-      ...gate.item,
-      status: next,
-      completedAt: next === 'done' ? now : null,
-      completedBy: next === 'done' ? gate.user.username : null,
-      updatedAt: now
-    };
-    try {
-      withServiceLock(getWriteLockPath(), () => writeItem(updated));
-    } catch (err) {
-      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
-    }
-    return { success: true, item: sanitizeItem(updated, loadUsers()) };
+    const outcome = commitExisting(itemId, (fresh) => ({
+      item: {
+        ...fresh,
+        status: next,
+        completedAt: next === 'done' ? now : null,
+        completedBy: next === 'done' ? gate.user.username : null,
+        updatedAt: now
+      }
+    }));
+    if (outcome.error) return { success: false, error: outcome.error };
+    return { success: true, item: sanitizeItem(outcome.item, loadUsers()) };
   }
 
   function deleteItem({ actingUsername, itemId }) {
@@ -531,16 +586,19 @@ function createPendingItemsService(deps) {
     }
     const dir = getItemDir(gate.item.id);
     if (!isInside(dir, getRoot())) return { success: false, error: 'Μη επιτρεπτό path' };
+    let removed = false;
     try {
-      withServiceLock(getWriteLockPath(), () => {
-        fs.rmSync(dir, { recursive: true, force: true });
+      removed = withServiceLock(getWriteLockPath(), () => {
+        if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
         const idx = readIndex();
         idx.items = idx.items.filter((x) => x.id !== gate.item.id);
         safeWriteJSON(getIndexPath(), idx);
+        return true;
       });
     } catch (err) {
       return { success: false, error: err?.message || 'Αποτυχία διαγραφής' };
     }
+    if (!removed) return { success: false, error: SAVE_BUSY };
     return { success: true, title: gate.item.title, id: gate.item.id };
   }
 
@@ -560,17 +618,20 @@ function createPendingItemsService(deps) {
       via: 'app',
       files: []
     };
-    const updated = {
-      ...gate.item,
-      comments: [...(gate.item.comments || []), comment],
-      updatedAt: comment.createdAt
-    };
-    try {
-      withServiceLock(getWriteLockPath(), () => writeItem(updated));
-    } catch (err) {
-      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
-    }
-    return { success: true, item: sanitizeItem(updated, loadUsers()), commentId: comment.id };
+    const outcome = commitExisting(itemId, (fresh) => {
+      if (!pendingCore.canCommentPending(fresh, gate.user)) {
+        return { error: 'Η εκκρεμότητα έχει κλείσει' };
+      }
+      return {
+        item: {
+          ...fresh,
+          comments: [...(fresh.comments || []), comment],
+          updatedAt: comment.createdAt
+        }
+      };
+    });
+    if (outcome.error) return { success: false, error: outcome.error };
+    return { success: true, item: sanitizeItem(outcome.item, loadUsers()), commentId: comment.id };
   }
 
   function copyIncomingFiles(itemId, fileObjects, uploadedBy, commentId) {
@@ -635,17 +696,41 @@ function createPendingItemsService(deps) {
     if (!copied.saved.length) {
       return { success: false, error: 'Δεν αποθηκεύτηκε αρχείο' };
     }
-    const updated = {
-      ...gate.item,
-      files: [...(gate.item.files || []), ...copied.saved],
-      updatedAt: new Date().toISOString()
-    };
-    try {
-      withServiceLock(getWriteLockPath(), () => writeItem(updated));
-    } catch (err) {
-      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    const outcome = commitExisting(itemId, (fresh) => {
+      if (!pendingCore.canCommentPending(fresh, gate.user)) {
+        return { error: 'Η εκκρεμότητα έχει κλείσει' };
+      }
+      return {
+        item: {
+          ...fresh,
+          files: [...(fresh.files || []), ...copied.saved],
+          updatedAt: new Date().toISOString()
+        }
+      };
+    });
+    if (outcome.error) {
+      copied.saved.forEach((file) => {
+        try { if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch { /* το αρχείο μένει στον φάκελο */ }
+      });
+      return { success: false, error: outcome.error };
     }
-    return { success: true, item: sanitizeItem(updated, loadUsers()), failed: copied.failed };
+    return {
+      success: true,
+      item: sanitizeItem(outcome.item, loadUsers()),
+      failed: copied.failed,
+      addedFileIds: copied.saved.map((file) => file.id)
+    };
+  }
+
+  function rememberEmailOn(itemId) {
+    const outcome = commitExisting(itemId, (fresh) => {
+      const hasAudience = (fresh.participants || []).length > 0 || (fresh.externalRecipients || []).length > 0;
+      if (fresh.emailNotifications || !hasAudience) return { duplicate: true, item: fresh };
+      return { item: { ...fresh, emailNotifications: true } };
+    });
+    if (outcome.duplicate) return { success: true, item: outcome.item, unchanged: true };
+    if (outcome.error) return { success: false, error: outcome.error };
+    return { success: true, item: outcome.item };
   }
 
   function resolveFile(actingUsername, itemId, fileId) {
@@ -653,12 +738,10 @@ function createPendingItemsService(deps) {
     if (gate.error) return { success: false, error: gate.error };
     const file = (gate.item.files || []).find((f) => f.id === fileId)
       || (gate.item.comments || []).flatMap((c) => c.files || []).find((f) => f.id === fileId);
-    if (!file || !file.path) return { success: false, error: 'Το αρχείο δεν βρέθηκε' };
-    const resolved = path.resolve(file.path);
-    if (!isInside(resolved, getFilesDir(itemId)) || !fs.existsSync(resolved)) {
-      return { success: false, error: 'Το αρχείο δεν βρέθηκε' };
-    }
-    return { success: true, filePath: resolved, name: file.name };
+    if (!file) return { success: false, error: 'Το αρχείο δεν βρέθηκε' };
+    const onDisk = findPendingFileOnDisk(getFilesDir(itemId), file);
+    if (!onDisk) return { success: false, error: 'Το αρχείο δεν βρέθηκε' };
+    return { success: true, filePath: onDisk, name: file.name };
   }
 
   function findForInbound({ token, referencedIds }) {
@@ -680,17 +763,18 @@ function createPendingItemsService(deps) {
 
   function recordOutboundMessageIds({ itemId, messageIds, timestamp }) {
     const ids = (messageIds || []).map((id) => String(id || '').trim()).filter(Boolean);
-    const item = readItem(itemId);
-    if (!item) return;
-    const prev = Array.isArray(item.outboundMessageIds) ? item.outboundMessageIds : [];
-    const next = prev.concat(ids).slice(-40);
     try {
-      writeItem({
-        ...item,
-        outboundMessageIds: next,
-        lastEmailSentAt: timestamp || item.lastEmailSentAt || null
+      commitExisting(itemId, (fresh) => {
+        const prev = Array.isArray(fresh.outboundMessageIds) ? fresh.outboundMessageIds : [];
+        return {
+          item: {
+            ...fresh,
+            outboundMessageIds: prev.concat(ids).slice(-40),
+            lastEmailSentAt: timestamp || fresh.lastEmailSentAt || null
+          }
+        };
       });
-    } catch { /* ignore */ }
+    } catch { /* το μήνυμα έχει ήδη σωθεί */ }
   }
 
   function appendEmailReply({ token, referencedIds, authorUsername, replyEmail, text, newFiles, emailMessageId }) {
@@ -731,18 +815,27 @@ function createPendingItemsService(deps) {
       emailMessageId: emailMessageId || null,
       files: copied.saved
     };
-    const updated = {
-      ...item,
-      comments: [...(item.comments || []), comment],
-      files: [...(item.files || []), ...copied.saved],
-      updatedAt: now
-    };
-    try {
-      withServiceLock(getWriteLockPath(), () => writeItem(updated));
-    } catch (err) {
-      return { success: false, error: err?.message || 'Αποτυχία αποθήκευσης' };
+    const outcome = commitExisting(item.id, (fresh) => {
+      if (emailMessageId && (fresh.comments || []).some((c) => c.emailMessageId && c.emailMessageId === emailMessageId)) {
+        return { duplicate: true, item: fresh };
+      }
+      return {
+        item: {
+          ...fresh,
+          comments: [...(fresh.comments || []), comment],
+          files: [...(fresh.files || []), ...copied.saved],
+          updatedAt: now
+        }
+      };
+    });
+    if (outcome.duplicate) {
+      copied.saved.forEach((file) => {
+        try { if (file.path && fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch { /* ήδη υπάρχει η απάντηση */ }
+      });
+      return { success: true, duplicate: true, item: outcome.item };
     }
-    return { success: true, item: updated, authorName, commentId };
+    if (outcome.error) return { success: false, error: outcome.error };
+    return { success: true, item: outcome.item, authorName, commentId };
   }
 
   function recordMailReceipt({ itemId, kind, commentId, fileIds, receipt }) {
@@ -805,6 +898,7 @@ function createPendingItemsService(deps) {
     deleteItem,
     addComment,
     addFiles,
+    rememberEmailOn,
     resolveFile,
     findForInbound,
     recordOutboundMessageIds,

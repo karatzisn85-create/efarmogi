@@ -23,8 +23,7 @@ const Overlay = styled.div`
   justify-content: center;
   align-items: center;
   padding: 1rem 1.15rem;
-  background: rgba(15, 23, 42, 0.42);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.55);
   overscroll-behavior: contain;
 `;
 

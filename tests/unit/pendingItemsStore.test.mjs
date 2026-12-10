@@ -289,3 +289,196 @@ test('το σημάδι παράδοσης μένει στην καταγραφ�
   assert.equal(again.openingMail.status, 'delivered');
   assert.equal(again.comments[0].mailReceipt.status, 'failed');
 });
+
+test('ο συμμετέχων ανοίγει αρχείο που γράφτηκε με διαδρομή άλλου υπολογιστή', () => {
+  const { svc, dataDir } = serviceWith(users);
+  const created = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Με αρχείο', participants: ['maria'], emailNotifications: false }
+  });
+  const source = path.join(dataDir, 'σχέδιο.pdf');
+  fs.writeFileSync(source, '%PDF-1.4 δοκιμή');
+  const added = svc.addFiles({
+    actingUsername: 'boss',
+    itemId: created.item.id,
+    newFiles: [{ filePath: source, fileName: 'σχέδιο.pdf' }]
+  });
+  assert.equal(added.success, true);
+  const raw = svc.readItem(created.item.id);
+  const localCopy = raw.files[0].path;
+  assert.equal(fs.existsSync(localCopy), true);
+  const dataPath = path.join(dataDir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', created.item.id, 'data.json');
+  const disk = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+  disk.files[0].path = path.join(
+    'D:\\άλλος υπολογιστής\\ΔΕΔΟΜΕΝΑ',
+    'ΕΚΚΡΕΜΟΤΗΤΕΣ',
+    created.item.id,
+    'ARXEIA',
+    disk.files[0].name
+  );
+  fs.writeFileSync(dataPath, JSON.stringify(disk));
+  const opened = svc.resolveFile('maria', created.item.id, disk.files[0].id);
+  assert.equal(opened.success, true);
+  assert.equal(path.resolve(opened.filePath), path.resolve(localCopy));
+  const outsider = svc.resolveFile('nikos', created.item.id, disk.files[0].id);
+  assert.equal(outsider.success, false);
+});
+
+test('αρχείο έξω από τον φάκελο της εκκρεμότητας δεν ανοίγει', () => {
+  const { svc, dataDir } = serviceWith(users);
+  const created = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Με αρχείο', participants: ['maria'], emailNotifications: false }
+  });
+  const source = path.join(dataDir, 'σχέδιο.pdf');
+  fs.writeFileSync(source, '%PDF-1.4 δοκιμή');
+  const added = svc.addFiles({
+    actingUsername: 'boss',
+    itemId: created.item.id,
+    newFiles: [{ filePath: source, fileName: 'σχέδιο.pdf' }]
+  });
+  const secret = path.join(dataDir, 'μυστικό.pdf');
+  fs.writeFileSync(secret, 'όχι');
+  const dataPath = path.join(dataDir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', created.item.id, 'data.json');
+  const disk = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+  const filesDir = path.join(dataDir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', created.item.id, 'ARXEIA');
+  fs.rmSync(path.join(filesDir, disk.files[0].name));
+  disk.files[0].name = '..\\..\\μυστικό.pdf';
+  disk.files[0].path = secret;
+  fs.writeFileSync(dataPath, JSON.stringify(disk));
+  const opened = svc.resolveFile('maria', created.item.id, added.item.files[0].id);
+  assert.equal(opened.success, false);
+  assert.equal(opened.error, 'Το αρχείο δεν βρέθηκε');
+});
+
+test('μήνυμα που πρόλαβε άλλος δεν σβήνεται', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-'));
+  let armed = true;
+  const svc = createPendingItemsService({
+    dataDir,
+    loadUsers: () => users,
+    beforeCommit: (itemId) => {
+      if (!armed) return;
+      armed = false;
+      const dataPath = path.join(dataDir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', itemId, 'data.json');
+      const disk = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+      disk.comments.push({
+        id: 'from-other',
+        author: 'nikos',
+        text: 'ταυτόχρονα',
+        createdAt: '2026-12-10T08:00:00.000Z',
+        via: 'app',
+        files: []
+      });
+      fs.writeFileSync(dataPath, JSON.stringify(disk));
+    }
+  });
+  const created = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Μαζί', participants: ['maria', 'nikos'], emailNotifications: false }
+  });
+  const comment = svc.addComment({
+    actingUsername: 'maria',
+    itemId: created.item.id,
+    text: 'δικό μου'
+  });
+  assert.equal(comment.success, true);
+  const texts = svc.readItem(created.item.id).comments.map((row) => row.text).sort();
+  assert.deepEqual(texts, ['δικό μου', 'ταυτόχρονα']);
+  const renamed = svc.updateItem({
+    actingUsername: 'boss',
+    itemId: created.item.id,
+    payload: { title: 'Μαζί νέο', participants: ['maria', 'nikos'] }
+  });
+  assert.equal(renamed.success, true);
+  assert.equal(renamed.item.title, 'Μαζί νέο');
+  assert.equal(svc.readItem(created.item.id).comments.length, 2);
+});
+
+test('όταν κάποιος άλλος γράφει ήδη, το μήνυμα δεν λέει ότι στάλθηκε', () => {
+  const { svc, dataDir } = serviceWith(users);
+  const created = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Κλειδωμένη', participants: ['maria'], emailNotifications: false }
+  });
+  const lockPath = path.join(dataDir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', '.write.lock');
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: 1, host: 'άλλος', ts: Date.now() }));
+  const comment = svc.addComment({
+    actingUsername: 'maria',
+    itemId: created.item.id,
+    text: 'δεν πρέπει να χαθεί σιωπηλά'
+  });
+  assert.equal(comment.success, false);
+  assert.match(comment.error, /Δοκίμασε ξανά/);
+  assert.equal(svc.readItem(created.item.id).comments.length, 0);
+  fs.unlinkSync(lockPath);
+  const again = svc.addComment({
+    actingUsername: 'maria',
+    itemId: created.item.id,
+    text: 'τώρα μπήκε'
+  });
+  assert.equal(again.success, true);
+  assert.equal(svc.readItem(created.item.id).comments.length, 1);
+});
+
+test('το email παίρνει μόνο το αρχείο που μόλις ανέβηκε, όχι ό,τι πρόλαβε άλλος', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-'));
+  let armed = true;
+  const svc = createPendingItemsService({
+    dataDir,
+    loadUsers: () => users,
+    beforeCommit: (itemId) => {
+      if (!armed) return;
+      armed = false;
+      const dataPath = path.join(dataDir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', itemId, 'data.json');
+      const disk = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+      disk.files.push({
+        id: 'other-file',
+        name: 'ξένο.pdf',
+        path: path.join(dataDir, 'ξένο.pdf'),
+        uploadedBy: 'nikos',
+        uploadedAt: '2026-12-10T08:00:00.000Z',
+        commentId: null,
+        size: 4
+      });
+      fs.writeFileSync(dataPath, JSON.stringify(disk));
+    }
+  });
+  const created = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Με αρχείο', participants: ['maria'], emailNotifications: false }
+  });
+  const source = path.join(dataDir, 'δικό.pdf');
+  fs.writeFileSync(source, '%PDF-1.4 δικό');
+  const added = svc.addFiles({
+    actingUsername: 'maria',
+    itemId: created.item.id,
+    newFiles: [{ filePath: source, fileName: 'δικό.pdf' }]
+  });
+  assert.equal(added.success, true);
+  assert.equal(added.addedFileIds.length, 1);
+  assert.equal(added.addedFileIds.includes('other-file'), false);
+  const names = svc.readItem(created.item.id).files.map((file) => file.name).sort();
+  assert.deepEqual(names, ['δικό.pdf', 'ξένο.pdf']);
+});
+
+test('εκκρεμότητα με συμμετέχοντες ξαναπαίρνει ειδοποίηση email', () => {
+  const { svc } = serviceWith(users);
+  const created = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Παλιά', participants: ['maria'], emailNotifications: false }
+  });
+  assert.equal(created.item.emailNotifications, false);
+  const turned = svc.rememberEmailOn(created.item.id);
+  assert.equal(turned.success, true);
+  assert.equal(turned.item.emailNotifications, true);
+  const again = svc.rememberEmailOn(created.item.id);
+  assert.equal(again.unchanged, true);
+  const alone = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Μόνη', emailNotifications: false }
+  });
+  const skipped = svc.rememberEmailOn(alone.item.id);
+  assert.equal(skipped.unchanged, true);
+  assert.equal(svc.readItem(alone.item.id).emailNotifications, false);
+});

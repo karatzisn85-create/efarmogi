@@ -435,6 +435,7 @@ function emailResultForClient(result) {
     error: result.error || '',
     sentCount: Array.isArray(result.sentTo) ? result.sentTo.length : 0,
     failedCount: Array.isArray(result.errors) ? result.errors.length : 0,
+    skippedFiles: Array.isArray(result.skippedFiles) ? result.skippedFiles.filter(Boolean) : []
   };
 }
 
@@ -662,7 +663,7 @@ function filesForLatestPendingMessage(item) {
       (comment.files || []).forEach(take);
     });
   }
-  return found.slice(0, 8);
+  return found;
 }
 
 function collectPendingMailFiles(item, fileIds) {
@@ -671,9 +672,13 @@ function collectPendingMailFiles(item, fileIds) {
   const wanted = Array.isArray(fileIds) && fileIds.length
     ? new Set(fileIds.map((id) => String(id)))
     : null;
-  const chosen = wanted
-    ? (item && item.files || []).filter((file) => file && wanted.has(String(file.id))).slice(0, 8)
+  const all = wanted
+    ? (item && item.files || []).filter((file) => file && wanted.has(String(file.id)))
     : filesForLatestPendingMessage(item);
+  const chosen = all.slice(0, 8);
+  all.slice(8).forEach((file) => {
+    if (file && file.name) skipped.push(file.name);
+  });
   chosen.forEach((file) => {
     let size = Number(file.size);
     try {
@@ -826,8 +831,9 @@ async function sendPendingNoticeEmail(item, allUsers, emailConfig, options = {})
     emailConfig,
     fileMail.attached
   );
-  if (!result.success) return result;
-  return { ...result, updatedLastEmailSentAt: new Date().toISOString() };
+  const skippedFiles = fileMail.skipped || [];
+  if (!result.success) return { ...result, skippedFiles };
+  return { ...result, skippedFiles, updatedLastEmailSentAt: new Date().toISOString() };
 }
 
 /**
