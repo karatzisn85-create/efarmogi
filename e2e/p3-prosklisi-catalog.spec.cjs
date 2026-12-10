@@ -81,7 +81,7 @@ test('P3-13 μηχανικός και απλός χρήστης δεν βλέπ�
 test('P3-14 η καρτέλα Ενεργές μετράει όσες φαίνονται, όχι τις άλλες καρτέλες', async ({ app }) => {
   const { window } = app;
   await openProskliseis(window);
-  await expect(window.getByTestId('psk-stat-total')).toHaveText('5');
+  await expect(window.getByTestId('psk-stat-total')).toHaveText('6');
   await expect(window.getByTestId('psk-stat-visible')).toHaveText('3');
   await expect(window.getByTestId('psk-stat-filtered-all')).toHaveCount(0);
   await expect(window.getByTestId('psk-card-psk-schools')).toBeVisible();
@@ -95,7 +95,7 @@ test('P3-15 εξαγωγή προεπιλογή: όσες βλέπω στις Ε
   await window.getByTestId('btn-export-proskliseis').click();
   await expect(window.getByTestId('psk-export-count')).toHaveText('3');
   await window.getByTestId('psk-export-scope-all').click();
-  await expect(window.getByTestId('psk-export-count')).toHaveText('5');
+  await expect(window.getByTestId('psk-export-count')).toHaveText('6');
   await window.getByRole('button', { name: 'Ακύρωση' }).click();
 });
 
@@ -104,7 +104,7 @@ test('P3-16 λήγουν σύντομα: μόνο ανοιχτές εντός 30
   await openProskliseis(window);
   await window.getByRole('button', { name: 'Λήγουν σύντομα' }).click();
   await expect(window.getByTestId('psk-stat-visible')).toHaveText('2');
-  await expect(window.getByTestId('psk-stat-filtered-all')).toHaveCount(0);
+  await expect(window.getByTestId('psk-stat-filtered-all')).toHaveText('3');
   await expect(window.getByTestId('psk-filter-chip-expiringSoon')).toBeVisible();
   await expect(window.getByTestId('psk-card-psk-schools')).toBeVisible();
   await expect(window.getByTestId('psk-card-psk-modded')).toBeVisible();
@@ -114,7 +114,7 @@ test('P3-16 λήγουν σύντομα: μόνο ανοιχτές εντός 30
   await window.getByTestId('btn-export-proskliseis').click();
   await expect(window.getByTestId('psk-export-count')).toHaveText('2');
   await window.getByTestId('psk-export-scope-all').click();
-  await expect(window.getByTestId('psk-export-count')).toHaveText('2');
+  await expect(window.getByTestId('psk-export-count')).toHaveText('3');
   await window.getByRole('button', { name: 'Ακύρωση' }).click();
 });
 

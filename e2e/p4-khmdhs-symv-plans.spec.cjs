@@ -116,7 +116,7 @@ test('P4-74 κατανομή: κύρια + ενδιάμεσος κρίκος', a
   const saved = readPersisted(testDir, 'proj-old', 'sub-legacy');
   expect(saved.implementationForm).toBe('Μια Σύμβαση');
   expect(String(saved.khmdhsAdam || '').toUpperCase()).toBe(SYMV_A);
-  const history = JSON.stringify(saved.khmdhsContractSnapshot || saved.khmdhsChainHistory || saved);
+  const history = JSON.stringify(saved.khmdhsContractChainHistory || []);
   expect(history.toUpperCase()).toContain(SYMV_B);
   await closeRead(window);
 });

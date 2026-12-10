@@ -196,7 +196,7 @@ test('P13-16 δοκιμαστικό email υπενθύμισης ημερολο�
   await send.scrollIntoViewIfNeeded();
   await send.click();
   await expect(center).toBeVisible();
-  await expect(window.getByRole('button', { name: /Αποστολή|Δοκιμαστικό email/ })).toBeVisible();
+  await expect(window.getByRole('button', { name: 'Δοκιμαστικό email' })).toBeVisible();
   await expect(window.getByText(/αποστάλη|στάλθηκε|Αποτυχία|σφάλμα|αποστολής|δοκιμαστικού|ρυθμιστεί|κωδικός email|διαβαστεί/i).first()).toBeVisible({ timeout: 90000 });
 });
 

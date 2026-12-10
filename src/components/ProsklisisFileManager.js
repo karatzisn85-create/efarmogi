@@ -519,7 +519,7 @@ function scopeGroupIds(group, scope) {
   };
 }
 
-function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId, prosklisiTitle, userRole, loggedInUsername }) {
+function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChanged = null, prosklisiId, prosklisiTitle, userRole, loggedInUsername }) {
   const { showToast } = useToast();
   const canManageWorkflow = userRole !== 'USER' && userRole !== 'ENGINEER';
   const [files, setFiles] = useState({
@@ -659,6 +659,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, prosklisiId
 
   const reloadAfterEdit = async () => {
     sessionChangedRef.current = true;
+    if (typeof onFilesChanged === 'function') onFilesChanged();
     await loadFiles();
   };
 

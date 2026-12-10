@@ -1212,6 +1212,7 @@ function ProsklisisManager({
   organizationName = '',
   onOpenRelatedEntaxi = null,
   onOpenAssociation = null,
+  onOrimanthiFilesChanged = null,
 }) {
   const { showToast } = useToast();
   const canManageWorkflow = showNewProsklisiButton(userRole);
@@ -2892,6 +2893,9 @@ function ProsklisisManager({
         isOpen={fileManagerOpen.isOpen}
         suspended={!isOpen}
         onMinimize={handleMinimize}
+        onFilesChanged={() => {
+          if (typeof onOrimanthiFilesChanged === 'function') onOrimanthiFilesChanged();
+        }}
         onClose={(changed) => {
           setFileManagerOpen({ isOpen: false, prosklisiId: null, prosklisiTitle: '' });
           requestListScrollRestore();

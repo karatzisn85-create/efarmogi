@@ -20,7 +20,7 @@ test('P3-35 κενή φόρμα νέας ένταξης δεν αποθηκεύ�
   const { window } = app;
   await openEntaxeis(window);
   await window.getByRole('button', { name: 'Νέα Ένταξη' }).click();
-  await window.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await window.getByTestId('ent-form-save').click();
   await expect(window.getByText(/υποχρεωτικ/i).first()).toBeVisible();
 });
 
@@ -34,7 +34,7 @@ test('P3-36 νέα ένταξη με τα υποχρεωτικά εμφανίζ�
   await window.getByPlaceholder(/Ένταξη της Πράξης/).fill('Ένταξη δοκιμής E2E');
   await app.queueOpenFiles([path.join(sampleUpload, 'σχέδιο.pdf')]);
   await window.getByRole('button', { name: 'Προσθήκη αρχείων' }).first().click();
-  await window.getByRole('button', { name: 'Αποθήκευση' }).click();
+  await window.getByTestId('ent-form-save').click();
   await expect(window.getByText(/Ένταξη δοκιμής E2E|υποχρεωτικ|Ανάπλαση γέφυρας/i).first()).toBeVisible({ timeout: 20000 });
 });
 

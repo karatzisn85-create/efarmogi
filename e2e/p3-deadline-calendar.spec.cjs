@@ -73,7 +73,7 @@ test('P3-06 κλικ στην πρόσκληση ανοίγει την προθ�
   const { window } = app;
   await openCalendarList(window);
   await window.getByText('Πρόσκληση σχολείων').first().click();
-  await expect(window.getByText(/Λήξη υποβολής|Πρόσκληση σχολείων/).first()).toBeVisible();
+  await expect(window.getByTestId('psk-detail-title')).toHaveText('Πρόσκληση σχολείων');
 });
 
 test('P3-06β υποβληθείσα πρόσκληση δεν εμφανίζεται ως λήξη υποβολής', async ({ app }) => {

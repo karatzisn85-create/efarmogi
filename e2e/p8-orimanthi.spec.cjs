@@ -354,6 +354,35 @@ test('P8-30 αφαίρεση από την πρόσκληση ενημερώνε
   await expect(linkBtn).toHaveText(/\+ Στην πρόσκληση/);
 });
 
+test('P8-35 συμπτυγμένη ωρίμανση ενημερώνεται όταν το αρχείο βγαίνει από την πρόσκληση', async ({ app }) => {
+  const { window } = app;
+  await openOrimanthi(window);
+  await window.getByTestId('orimanthi-window-minimize').click();
+  await expect(window.getByTestId('dock-restore-orimanthi')).toBeVisible();
+  await window.locator('[data-user-guide="nav-proskliseis"]').click();
+  await expect(window.getByText('Διαχείριση Προσκλήσεων').first()).toBeVisible();
+  await window.getByTestId('psk-card-psk-schools').click();
+  const detail = window.getByTestId('psk-detail-modal');
+  await expect(detail).toBeVisible();
+  await detail.getByRole('button', { name: 'Αρχεία' }).click();
+  const filesModal = window.getByTestId('psk-files-modal');
+  await expect(filesModal).toBeVisible();
+  await filesModal.getByRole('button', { name: /ΜΕΛΕΤΕΣ ΕΡΓΟΥ/ }).click();
+  await filesModal.getByRole('button', { name: /ΤΟΠΟΓΡΑΦΙΚΑ/ }).click();
+  await window.getByTestId('psk-linked-remove-τοπογραφικο.pdf').click();
+  await window.getByTestId('confirm-yes').click();
+  await expect(window.getByText(/αφαιρέθηκε από την πρόσκληση/i)).toBeVisible({ timeout: 15000 });
+  await window.keyboard.press('Escape');
+  await window.getByTestId('psk-detail-close').click();
+  await window.getByTestId('psk-window-close').click();
+  await window.getByTestId('dock-restore-orimanthi').click();
+  await expect(window.getByTestId('orimanthi-window')).toBeVisible();
+  await window.locator('button').filter({ hasText: 'Ανακατασκευή οδού Αρχανών' }).first().click();
+  await window.getByTestId('orimanthi-tab-files').click();
+  await window.getByText('ΤΟΠΟΓΡΑΦΙΚΑ', { exact: true }).click();
+  await expect(window.getByTestId('orimanthi-prosklisi-link-τοπογραφικο.pdf')).toHaveText(/\+ Στην πρόσκληση/);
+});
+
 test('P8-29 δεν επιτρέπεται διπλή καταχώρηση ίδιου αρχείου στην ίδια εξειδίκευση', async ({ app }) => {
   const path = require('path');
   const { window, sampleUpload } = app;

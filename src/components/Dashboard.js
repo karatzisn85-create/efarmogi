@@ -9486,6 +9486,9 @@ function Dashboard({ currentUser, appVersion, appConfig = {}, onLogout, onSyncCu
         organizationName={appConfig?.organizationFullName || ''}
         onOpenRelatedEntaxi={handleOpenEntaxiFromProsklisi}
         onOpenAssociation={handleOpenAssociationFromProsklisi}
+        onOrimanthiFilesChanged={() => {
+          if (isOrimanthiOpen || orimanthiMinimized) setOrimanthiListEpoch((n) => n + 1);
+        }}
       />
       </Suspense>
       ) : null}
