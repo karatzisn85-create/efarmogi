@@ -1160,7 +1160,7 @@ const CreditApprovalsPanel = ({
         const enrichedSubprojects = Object.fromEntries(
           Object.entries(subprojects).map(([key, subproject]) => [
             key,
-            { ...subproject, folderName: key }
+            { ...subproject, folderName: key, pdfFolder: (subproject && (subproject.pdfFolder || subproject.folderName) && (subproject.pdfFolder || subproject.folderName) !== key) ? (subproject.pdfFolder || subproject.folderName) : key }
           ])
         );
 
@@ -1181,7 +1181,7 @@ const CreditApprovalsPanel = ({
       const enrichedSubprojects = Object.fromEntries(
         Object.entries(project.subprojects || {}).map(([key, subproject]) => [
           key,
-          { ...subproject, folderName: key }
+          { ...subproject, folderName: key, pdfFolder: (subproject && (subproject.pdfFolder || subproject.folderName) && (subproject.pdfFolder || subproject.folderName) !== key) ? (subproject.pdfFolder || subproject.folderName) : key }
         ])
       );
       
@@ -1275,7 +1275,7 @@ const CreditApprovalsPanel = ({
           const enrichedSubprojects = Object.fromEntries(
             Object.entries(filteredSubprojects).map(([key, subproject]) => [
               key,
-              { ...subproject, folderName: key }
+              { ...subproject, folderName: key, pdfFolder: (subproject && (subproject.pdfFolder || subproject.folderName) && (subproject.pdfFolder || subproject.folderName) !== key) ? (subproject.pdfFolder || subproject.folderName) : key }
             ])
           );
 
@@ -1413,7 +1413,10 @@ const CreditApprovalsPanel = ({
         await onViewPdf(projectFolderName, pdfName, subFolderName);
         return;
       }
-      await ipcRenderer.invoke('view-egkriseis-pdf', projectFolderName, pdfName, subFolderName);
+      const result = await ipcRenderer.invoke('view-egkriseis-pdf', projectFolderName, pdfName, subFolderName);
+      if (result && result.success === false) {
+        showToast(result.error || 'Το αρχείο δεν βρέθηκε στον φάκελο της έγκρισης.', 'error');
+      }
     } catch (error) {
       console.error('Error viewing PDF:', error);
       showToast('Προέκυψε σφάλμα κατά την προβολή του αρχείου.', 'error');
@@ -1428,7 +1431,7 @@ const CreditApprovalsPanel = ({
       }
       const downloadResult = await ipcRenderer.invoke('download-egkriseis-pdf', projectFolderName, pdfName, subFolderName);
       if (!downloadResult?.success) {
-        showToast('Προέκυψε σφάλμα κατά τη λήψη του αρχείου.', 'error');
+        showToast(downloadResult?.error || 'Προέκυψε σφάλμα κατά τη λήψη του αρχείου.', 'error');
         return;
       }
 
@@ -1442,7 +1445,10 @@ const CreditApprovalsPanel = ({
       });
 
       if (!saveResult.canceled && saveResult.filePath) {
-        await ipcRenderer.invoke('copy-file', downloadResult.filePath, saveResult.filePath);
+        const copied = await ipcRenderer.invoke('copy-file', downloadResult.filePath, saveResult.filePath);
+        if (copied && copied.success === false) {
+          showToast('Το αρχείο βρέθηκε, αλλά δεν αποθηκεύτηκε.', 'error');
+        }
       }
     } catch (error) {
       console.error('Error downloading PDF:', error);
@@ -2144,10 +2150,10 @@ const CreditApprovalsPanel = ({
                                         📄 {pdf}
                                       </PdfItem>
                                       <PdfActions>
-                                        <ViewButton onClick={() => viewPdf(project.folderName, pdf, subproject.folderName)}>
+                                        <ViewButton onClick={() => viewPdf(project.folderName, pdf, subproject.pdfFolder || subproject.folderName)}>
                                           Προβολή
                                         </ViewButton>
-                                        <DownloadButton onClick={() => downloadPdf(project.folderName, pdf, subproject.folderName)}>
+                                        <DownloadButton onClick={() => downloadPdf(project.folderName, pdf, subproject.pdfFolder || subproject.folderName)}>
                                           Λήψη
                                         </DownloadButton>
                                         {canManageWorkflow && (

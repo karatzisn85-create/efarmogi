@@ -733,6 +733,25 @@ function createPendingItemsService(deps) {
     return { success: true, item: outcome.item };
   }
 
+  function localizeItemFiles(item) {
+    if (!item || !item.id) return item;
+    const filesDir = getFilesDir(item.id);
+    const mapFile = (file) => {
+      if (!file) return file;
+      const onDisk = findPendingFileOnDisk(filesDir, file);
+      if (!onDisk || onDisk === file.path) return file;
+      return { ...file, path: onDisk };
+    };
+    return {
+      ...item,
+      files: (item.files || []).map(mapFile),
+      comments: (item.comments || []).map((comment) => (comment ? {
+        ...comment,
+        files: (comment.files || []).map(mapFile)
+      } : comment))
+    };
+  }
+
   function resolveFile(actingUsername, itemId, fileId) {
     const gate = requireVisible(actingUsername, itemId);
     if (gate.error) return { success: false, error: gate.error };
@@ -900,6 +919,7 @@ function createPendingItemsService(deps) {
     addFiles,
     rememberEmailOn,
     resolveFile,
+    localizeItemFiles,
     findForInbound,
     recordOutboundMessageIds,
     recordMailReceipt,

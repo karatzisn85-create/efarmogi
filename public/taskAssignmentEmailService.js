@@ -435,7 +435,8 @@ function emailResultForClient(result) {
     error: result.error || '',
     sentCount: Array.isArray(result.sentTo) ? result.sentTo.length : 0,
     failedCount: Array.isArray(result.errors) ? result.errors.length : 0,
-    skippedFiles: Array.isArray(result.skippedFiles) ? result.skippedFiles.filter(Boolean) : []
+    skippedFiles: Array.isArray(result.skippedFiles) ? result.skippedFiles.filter(Boolean) : [],
+    overflowFiles: Array.isArray(result.overflowFiles) ? result.overflowFiles.filter(Boolean) : []
   };
 }
 
@@ -583,7 +584,10 @@ async function sendToAll(recipients, subject, html, emailConfig, extraAttachment
   try {
     if (isE2EProcess()) {
       const list = (Array.isArray(recipients) ? recipients : []).map((to) => String(to || '').trim()).filter(Boolean);
-      list.forEach((to) => captureE2EMail({ to, subject, html }));
+      const fileNames = (Array.isArray(extraAttachments) ? extraAttachments : [])
+        .map((file) => file && file.filename)
+        .filter(Boolean);
+      list.forEach((to) => captureE2EMail({ to, subject, html, attachments: fileNames }));
       return { success: true, sentTo: list, errors: [], messageIds: [], e2eCaptured: true };
     }
     const transporter = createTransporter(emailConfig);
@@ -666,23 +670,48 @@ function filesForLatestPendingMessage(item) {
   return found;
 }
 
-function collectPendingMailFiles(item, fileIds) {
+const PENDING_MAIL_MAX_FILES = 8;
+const PENDING_MAIL_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+
+function conversationMailFiles(item) {
+  const seen = new Set();
+  const list = [];
+  const push = (file) => {
+    if (!file || !file.name) return;
+    const key = String(file.path || file.id || `${file.name}|${file.uploadedAt || ''}`);
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(file);
+  };
+  (item && item.files || []).forEach(push);
+  (item && item.comments || []).forEach((comment) => {
+    (comment && comment.files || []).forEach(push);
+  });
+  list.sort((a, b) => String(b.uploadedAt || '').localeCompare(String(a.uploadedAt || '')));
+  return list;
+}
+
+function collectPendingMailFiles(item, fileIds, options = {}) {
   const attached = [];
   const skipped = [];
+  const overflow = [];
   const wanted = Array.isArray(fileIds) && fileIds.length
     ? new Set(fileIds.map((id) => String(id)))
     : null;
-  const all = wanted
-    ? (item && item.files || []).filter((file) => file && wanted.has(String(file.id)))
-    : filesForLatestPendingMessage(item);
-  const chosen = all.slice(0, 8);
-  all.slice(8).forEach((file) => {
-    if (file && file.name) skipped.push(file.name);
-  });
-  chosen.forEach((file) => {
+  const all = options.scope === 'conversation'
+    ? conversationMailFiles(item)
+    : (wanted
+      ? (item && item.files || []).filter((file) => file && wanted.has(String(file.id)))
+      : filesForLatestPendingMessage(item));
+  const maxTotal = Number.isFinite(options.maxTotalBytes)
+    ? options.maxTotalBytes
+    : PENDING_MAIL_MAX_TOTAL_BYTES;
+  let total = 0;
+  all.forEach((file) => {
+    if (!file || !file.name) return;
     let size = Number(file.size);
     try {
-      if (!fs.existsSync(file.path) || !fs.statSync(file.path).isFile()) {
+      if (!file.path || !fs.existsSync(file.path) || !fs.statSync(file.path).isFile()) {
         skipped.push(file.name);
         return;
       }
@@ -691,22 +720,43 @@ function collectPendingMailFiles(item, fileIds) {
       skipped.push(file.name);
       return;
     }
-    if (!mailReply.attachmentAllowed(file.name, size)) {
+    if (!mailReply.attachmentAllowed(file.name, Math.min(size, 1))) {
       skipped.push(file.name);
       return;
     }
+    if (!mailReply.attachmentAllowed(file.name, size)
+      || attached.length >= PENDING_MAIL_MAX_FILES
+      || total + size > maxTotal) {
+      skipped.push(file.name);
+      overflow.push(file.name);
+      return;
+    }
+    total += size;
     attached.push({
       filename: file.name,
       path: file.path
     });
   });
-  return { attached, skipped };
+  return { attached, skipped, overflow };
+}
+
+function pendingOverflowNoteHtml(names) {
+  const list = (names || []).map((name) => String(name || '').trim()).filter(Boolean);
+  if (!list.length) return '';
+  const items = list.map((name) => `<li style="margin:2px 0;">${escapeHtml(name)}</li>`).join('');
+  return `<div style="margin:18px 0 0;padding:12px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;">
+      <p style="margin:0;font-size:13px;line-height:1.5;color:#92400e;">Δεν χώρεσαν σε αυτό το email τα παρακάτω αρχεία:</p>
+      <ul style="margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.45;color:#78350f;">${items}</ul>
+      <p style="margin:10px 0 0;font-size:13px;line-height:1.5;color:#92400e;">Αν έχεις την εφαρμογή, άνοιξέ την και δες αυτή την εκκρεμότητα. Εκεί είναι όλο το ιστορικό και αυτά τα αρχεία.</p>
+      <p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:#92400e;">Αν δεν έχεις πρόσβαση στην εφαρμογή, ζήτησέ τα από τον συνάδελφο που σε πρόσθεσε.</p>
+    </div>`;
 }
 
 function buildPendingThreadHtml(item, allUsers, fileMail) {
   const thread = pendingCore.mailThread(item);
   const blocks = [];
   const attachedNames = new Set((fileMail && fileMail.attached || []).map((file) => file.filename));
+  const overflowNames = new Set(fileMail && fileMail.overflow || []);
   const skippedNames = new Set(fileMail && fileMail.skipped || []);
   if (!thread.length) return '';
   const start = Math.max(0, thread.length - 40);
@@ -724,6 +774,7 @@ function buildPendingThreadHtml(item, allUsers, fileMail) {
     const fileLine = files.length
       ? `<div style="margin-top:6px;font-size:13px;line-height:1.45;color:#4338ca;">${files.map((name) => {
           if (attachedNames.has(name)) return `Συνημμένο: ${escapeHtml(name)}`;
+          if (overflowNames.has(name)) return `Δεν χώρεσε: ${escapeHtml(name)}`;
           if (skippedNames.has(name)) return `Δεν εστάλη: ${escapeHtml(name)}`;
           return escapeHtml(name);
         }).join('<br>')}</div>`
@@ -766,6 +817,7 @@ function buildPendingEmailHtml({ appName, item, allUsers, actor, kind, fileMail 
           <p style="margin:6px 0 0;font-size:13px;line-height:1.45;color:#64748b;">${who}${due ? ` · ${due}` : ''}</p>
           ${buildPendingNoteHtml(item)}
           ${threadHtml ? `<div style="margin-top:16px;">${threadHtml}</div>` : ''}
+          ${pendingOverflowNoteHtml(mailFiles.overflow)}
           <p style="margin:18px 0 0;font-size:13px;line-height:1.5;color:#64748b;">Απάντησε σε αυτό το email για να συνεχίσει η συνομιλία.</p>
           ${token}
         </td></tr>
@@ -812,9 +864,11 @@ async function sendPendingNoticeEmail(item, allUsers, emailConfig, options = {})
   if (!delivered.length) return { skipped: true, reason: 'Δεν βρέθηκαν email παραληπτών' };
   const appName = getAppDisplayName(emailConfig);
   const actor = options.actorLabel || options.actorUsername || item.createdBy;
-  const fileMail = (kind === 'activity' || (Array.isArray(options.fileIds) && options.fileIds.length))
-    ? collectPendingMailFiles(item, options.fileIds)
-    : { attached: [], skipped: [] };
+  const fileMail = options.kind === 'added'
+    ? collectPendingMailFiles(item, null, { scope: 'conversation' })
+    : ((kind === 'activity' || (Array.isArray(options.fileIds) && options.fileIds.length))
+      ? collectPendingMailFiles(item, options.fileIds)
+      : { attached: [], skipped: [] });
   const html = buildPendingEmailHtml({
     appName,
     item,
@@ -832,8 +886,9 @@ async function sendPendingNoticeEmail(item, allUsers, emailConfig, options = {})
     fileMail.attached
   );
   const skippedFiles = fileMail.skipped || [];
-  if (!result.success) return { ...result, skippedFiles };
-  return { ...result, skippedFiles, updatedLastEmailSentAt: new Date().toISOString() };
+  const overflowFiles = fileMail.overflow || [];
+  if (!result.success) return { ...result, skippedFiles, overflowFiles };
+  return { ...result, skippedFiles, overflowFiles, updatedLastEmailSentAt: new Date().toISOString() };
 }
 
 /**
@@ -890,6 +945,7 @@ module.exports = {
   sendTestEmail,
   sendPendingNoticeEmail,
   buildPendingThreadHtml,
+  buildPendingEmailHtml,
   collectPendingMailFiles,
   planWorkspaceSend,
   emailResultForClient,

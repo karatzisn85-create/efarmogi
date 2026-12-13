@@ -109,7 +109,7 @@ test('από το ένατο αρχείο και μετά το email λέει ό
   assert.equal(mail.attached.length, 8);
   assert.deepEqual(mail.skipped, ['arxeio-9.pdf']);
   const html = email.buildPendingThreadHtml(item, [], mail);
-  assert.match(html, /Δεν εστάλη: arxeio-9\.pdf/);
+  assert.match(html, /Δεν χώρεσε: arxeio-9\.pdf/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -327,6 +327,141 @@ test('μήνυμα και αρχείο συμμετέχοντα φτάνουν �
   const opened = svc.resolveFile('nikos', created.item.id, disk.files[0].id);
   assert.equal(opened.success, true);
   assert.equal(fs.readFileSync(opened.filePath, 'utf8'), '%PDF-1.4 δοκιμή');
+  delete process.env.ERGOHUB_E2E;
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('νέος συμμετέχων παίρνει συνημμένα τα αρχεία της συνομιλίας', async () => {
+  process.env.ERGOHUB_E2E = '1';
+  const e2e = require('../../public/e2eMode.js');
+  e2e.takeE2EMailOutbox();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-invite-'));
+  const older = path.join(dir, 'παλιο.pdf');
+  const newer = path.join(dir, 'νεο.pdf');
+  fs.writeFileSync(older, '%PDF-1.4 παλιο');
+  fs.writeFileSync(newer, '%PDF-1.4 νεο');
+  const item = {
+    title: 'Συνομιλία',
+    createdBy: 'boss',
+    emailNotifications: true,
+    participants: ['maria', 'nikos'],
+    files: [
+      { id: 'old', name: 'παλιο.pdf', path: older, uploadedAt: '2026-12-01T09:00:00.000Z', uploadedBy: 'boss' },
+      { id: 'new', name: 'νεο.pdf', path: newer, uploadedAt: '2026-12-02T09:00:00.000Z', uploadedBy: 'maria' }
+    ],
+    comments: [{
+      createdAt: '2026-12-01T10:00:00.000Z',
+      author: 'maria',
+      text: 'Το είδα',
+      via: 'app',
+      files: []
+    }]
+  };
+  const users = [
+    { username: 'boss', fullName: 'Αφεντικό', email: 'boss@example.com' },
+    { username: 'maria', fullName: 'Μαρία', email: 'maria@example.com' },
+    { username: 'nikos', fullName: 'Νίκος', email: 'nikos@example.com' }
+  ];
+  const config = { gmail: { user: 'ergohubapp@gmail.com', appPassword: 'abcdefghijklmnop' } };
+  const sent = await email.sendPendingNoticeEmail(item, users, config, {
+    kind: 'added',
+    onlyUsernames: ['nikos']
+  });
+  assert.equal(sent.success, true);
+  assert.deepEqual(sent.skippedFiles, []);
+  const out = e2e.takeE2EMailOutbox();
+  assert.deepEqual(out.map((row) => row.to), ['nikos@example.com']);
+  assert.deepEqual(out[0].attachments, ['νεο.pdf', 'παλιο.pdf']);
+  assert.match(out[0].html, /Το είδα/);
+  assert.match(out[0].html, /Συνημμένο: νεο\.pdf/);
+  assert.match(out[0].html, /Συνημμένο: παλιο\.pdf/);
+  assert.doesNotMatch(out[0].html, /Δεν χώρεσαν σε αυτό το email/);
+  delete process.env.ERGOHUB_E2E;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('αν η συνομιλία δεν χωράει στο email, φεύγουν τα νεότερα και τα υπόλοιπα μένουν στην εφαρμογή', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-cap-'));
+  const files = [];
+  for (let i = 1; i <= 3; i += 1) {
+    const name = `arxeio-${i}.pdf`;
+    const filePath = path.join(dir, name);
+    fs.writeFileSync(filePath, 'x'.repeat(20));
+    files.push({
+      id: String(i),
+      name,
+      path: filePath,
+      uploadedAt: `2026-12-0${i}T09:00:00.000Z`,
+      uploadedBy: 'boss'
+    });
+  }
+  const item = { files, comments: [] };
+  const mail = email.collectPendingMailFiles(item, null, { scope: 'conversation', maxTotalBytes: 45 });
+  assert.deepEqual(mail.attached.map((file) => file.filename), ['arxeio-3.pdf', 'arxeio-2.pdf']);
+  assert.deepEqual(mail.skipped, ['arxeio-1.pdf']);
+  const html = email.buildPendingThreadHtml(item, [], mail);
+  assert.match(html, /Συνημμένο: arxeio-3\.pdf/);
+  assert.match(html, /Δεν χώρεσε: arxeio-1\.pdf/);
+  const letter = email.buildPendingEmailHtml({
+    appName: 'ERGOHUB',
+    item: { title: 'Συνομιλία', createdBy: 'boss', files, comments: [] },
+    allUsers: [],
+    actor: 'boss',
+    kind: 'created',
+    fileMail: mail
+  });
+  assert.deepEqual(mail.overflow, ['arxeio-1.pdf']);
+  assert.match(letter, /Δεν χώρεσαν σε αυτό το email τα παρακάτω αρχεία/);
+  assert.match(letter, /<li[^>]*>arxeio-1\.pdf<\/li>/);
+  assert.doesNotMatch(letter, /<li[^>]*>arxeio-3\.pdf<\/li>/);
+  assert.match(letter, /Αν έχεις την εφαρμογή, άνοιξέ την και δες αυτή την εκκρεμότητα/);
+  assert.match(letter, /Αν δεν έχεις πρόσβαση στην εφαρμογή, ζήτησέ τα από τον συνάδελφο που σε πρόσθεσε/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('αρχείο που ανέβηκε από άλλον υπολογιστή μπαίνει στο email του νέου συμμετέχοντα', async () => {
+  process.env.ERGOHUB_E2E = '1';
+  const e2e = require('../../public/e2eMode.js');
+  const { createPendingItemsService } = require('../../public/pendingItemsService.js');
+  e2e.takeE2EMailOutbox();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pending-other-pc-'));
+  const users = [
+    { username: 'boss', role: 'ADMIN', fullName: 'Αφεντικό', active: true, approved: true, email: 'boss@example.com' },
+    { username: 'nikos', role: 'ENGINEER', fullName: 'Νίκος', active: true, approved: true, email: 'nikos@example.com' }
+  ];
+  const svc = createPendingItemsService({ dataDir, loadUsers: () => users });
+  const created = svc.createItem({
+    actingUsername: 'boss',
+    payload: { title: 'Από άλλον υπολογιστή', participants: [], emailNotifications: false }
+  });
+  const source = path.join(dataDir, 'σχέδιο.pdf');
+  fs.writeFileSync(source, '%PDF-1.4 δοκιμή');
+  const added = svc.addFiles({
+    actingUsername: 'boss',
+    itemId: created.item.id,
+    newFiles: [{ filePath: source, fileName: 'σχέδιο.pdf' }]
+  });
+  assert.equal(added.success, true);
+  const dataPath = path.join(dataDir, 'ΕΚΚΡΕΜΟΤΗΤΕΣ', created.item.id, 'data.json');
+  const disk = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
+  disk.emailNotifications = true;
+  disk.participants = ['nikos'];
+  disk.files[0].path = path.join('D:\\άλλος υπολογιστής', 'σχέδιο.pdf');
+  fs.writeFileSync(dataPath, JSON.stringify(disk));
+  const raw = svc.readItem(created.item.id);
+  const blind = email.collectPendingMailFiles(raw, null, { scope: 'conversation' });
+  assert.deepEqual(blind.attached, []);
+  const local = svc.localizeItemFiles(raw);
+  const config = { gmail: { user: 'ergohubapp@gmail.com', appPassword: 'abcdefghijklmnop' } };
+  const sent = await email.sendPendingNoticeEmail(local, users, config, {
+    kind: 'added',
+    onlyUsernames: ['nikos']
+  });
+  assert.equal(sent.success, true);
+  assert.deepEqual(sent.skippedFiles, []);
+  const out = e2e.takeE2EMailOutbox();
+  assert.deepEqual(out[0].attachments, ['σχέδιο.pdf']);
+  assert.match(out[0].html, /Συνημμένο: σχέδιο\.pdf/);
   delete process.env.ERGOHUB_E2E;
   fs.rmSync(dataDir, { recursive: true, force: true });
 });

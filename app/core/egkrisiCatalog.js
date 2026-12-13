@@ -417,6 +417,69 @@
     return out;
   }
 
+  /**
+   * Πού επιτρέπεται να βρίσκεται ένα PDF.
+   * Υποέργο: μόνο ο δικός του φάκελος και ο κοινός φάκελος της πράξης.
+   * Τροποποίηση: μόνο ο κοινός φάκελος. Ποτέ φάκελος άλλου υποέργου.
+   */
+  function egkrisiPdfRelativePlaces(subFolderName) {
+    var places = [];
+    if (subFolderName) {
+      places.push([subFolderName, 'pdf']);
+      places.push([subFolderName]);
+    } else {
+      places.push(['project_pdf']);
+    }
+    places.push([]);
+    places.push(['pdf']);
+    if (!subFolderName) places.push(['project_pdf']);
+    return places;
+  }
+
+  /**
+   * Σειρά που βλέπει η προβολή: αν κάπου υπάρχει διαφορετικό PDF, το όνομα είναι πιασμένο.
+   * Ίδια bytes σε οποιοδήποτε από αυτά τα σημεία σημαίνει ότι το αρχείο υπάρχει ήδη.
+   */
+  function egkrisiPdfOccupancy(states) {
+    var list = Array.isArray(states) ? states : [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (list[i] === 'different') return 'different';
+    }
+    for (var j = 0; j < list.length; j += 1) {
+      if (list[j] === 'same') return 'same';
+    }
+    return 'missing';
+  }
+
+  function egkrisiPdfBaseName(name) {
+    var text = String(name || '').split(/[/\\]/).pop();
+    var clean = text.replace(/[<>:"/\\|?*]/g, '_').replace(/\s+/g, ' ').trim();
+    return clean || 'arxeio.pdf';
+  }
+
+  /**
+   * Αν στον ίδιο φάκελο υπάρχει ήδη άλλο PDF με το ίδιο όνομα, κρατάμε ξεχωριστό όνομα.
+   * Το ίδιο αρχείο (ίδια bytes) ξαναχρησιμοποιεί το όνομα που ήδη έχει.
+   * probe(name) επιστρέφει 'missing', 'same' ή 'different'.
+   */
+  function reserveEgkrisiPdfName(desiredName, probe) {
+    var ask = typeof probe === 'function' ? probe : function () { return 'missing'; };
+    var safe = egkrisiPdfBaseName(desiredName);
+    var first = ask(safe);
+    if (first === 'missing' || first === 'same') return safe;
+    var dot = safe.lastIndexOf('.');
+    var stem = dot > 0 ? safe.slice(0, dot) : safe;
+    var ext = dot > 0 ? safe.slice(dot) : '';
+    var n = 2;
+    while (n < 500) {
+      var candidate = stem + ' (' + n + ')' + ext;
+      var state = ask(candidate);
+      if (state === 'missing' || state === 'same') return candidate;
+      n += 1;
+    }
+    return stem + ' (' + Date.now() + ')' + ext;
+  }
+
   function modificationListsPdf(modifications, pdfFileName) {
     var name = String(pdfFileName || '');
     return (Array.isArray(modifications) ? modifications : []).some(function (item) {
@@ -607,6 +670,9 @@
     egkrisiLinksForSubprojectTitleChange: egkrisiLinksForSubprojectTitleChange,
     egkrisiLinksForProjectTitleChange: egkrisiLinksForProjectTitleChange,
     egkrisiPdfStillNeeded: egkrisiPdfStillNeeded,
+    reserveEgkrisiPdfName: reserveEgkrisiPdfName,
+    egkrisiPdfRelativePlaces: egkrisiPdfRelativePlaces,
+    egkrisiPdfOccupancy: egkrisiPdfOccupancy,
     removeEgkrisiPdfFromSubproject: removeEgkrisiPdfFromSubproject,
     removeEgkrisiPdfFromAllSubprojects: removeEgkrisiPdfFromAllSubprojects,
     planEgkrisiSubprojectRemoval: planEgkrisiSubprojectRemoval,

@@ -3832,8 +3832,11 @@ async function deliverPendingEmail(item, options) {
   }
   try {
     const emailConfig = loadEmailConfig(dataDir);
-    const emailResult = await sendPendingNoticeEmail(current, loadUsers(), emailConfig, options || {});
     const svc = getPendingItemsService();
+    const mailItem = svc && typeof svc.localizeItemFiles === 'function'
+      ? svc.localizeItemFiles(current)
+      : current;
+    const emailResult = await sendPendingNoticeEmail(mailItem, loadUsers(), emailConfig, options || {});
     if (svc && emailResult && (emailResult.updatedLastEmailSentAt || (emailResult.messageIds || []).length)) {
       svc.recordOutboundMessageIds({
         itemId: current.id,
@@ -10810,46 +10813,73 @@ ipcMain.handle('load-organized-egkriseis-structure', async () => {
 });
 
 function resolveEgkrisiPdfPath(projectFolderName, pdfName, subFolderName = null) {
+  const winLongPath = require('./winLongPath');
+  const egkrisiCatalog = require('../app/core/egkrisiCatalog');
   const baseProjectPath = path.join(dataDir, 'ΕΓΚΡΙΣΕΙΣ ΔΙΑΘΕΣΗΣ ΠΙΣΤΩΣΗΣ', projectFolderName);
+  const root = path.resolve(baseProjectPath);
+  const places = egkrisiCatalog.egkrisiPdfRelativePlaces(subFolderName);
 
-  const candidatePaths = [];
-
-  if (subFolderName) {
-    candidatePaths.push(path.join(baseProjectPath, subFolderName, 'pdf', pdfName));
-    candidatePaths.push(path.join(baseProjectPath, subFolderName, pdfName));
-  } else {
-    candidatePaths.push(path.join(baseProjectPath, 'project_pdf', pdfName));
-  }
-
-  candidatePaths.push(path.join(baseProjectPath, pdfName));
-  candidatePaths.push(path.join(baseProjectPath, 'pdf', pdfName));
-  candidatePaths.push(path.join(baseProjectPath, 'project_pdf', pdfName));
-
-  for (const candidate of candidatePaths) {
-    if (fs.existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  const projectWideMatch = fs
-    .readdirSync(baseProjectPath, { withFileTypes: true })
-    .filter((dirent) => dirent.isDirectory())
-    .map((dirent) => dirent.name)
-    .sort((a, b) => a.localeCompare(b, 'el', { sensitivity: 'base' }));
-
-  for (const folder of projectWideMatch) {
-    const nestedPdfPath = path.join(baseProjectPath, folder, 'pdf', pdfName);
-    if (fs.existsSync(nestedPdfPath)) {
-      return nestedPdfPath;
-    }
-
-    const nestedDirectPath = path.join(baseProjectPath, folder, pdfName);
-    if (fs.existsSync(nestedDirectPath)) {
-      return nestedDirectPath;
-    }
+  for (const parts of places) {
+    const candidate = path.join(baseProjectPath, ...parts, pdfName);
+    const resolved = path.resolve(candidate);
+    const relative = path.relative(root, resolved);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) continue;
+    if (winLongPath.exists(candidate)) return candidate;
   }
 
   return null;
+}
+
+async function openFoundEgkrisiPdf(pdfPath) {
+  const winLongPath = require('./winLongPath');
+  const os = require('os');
+  const direct = await shell.openPath(pdfPath);
+  if (!direct) return { success: true };
+  const viewDir = path.join(os.tmpdir(), `egkrisi-view-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+  const safeName = path.basename(pdfPath).replace(/[<>:"/\\|?*]/g, '_').slice(0, 120) || 'egkrisi.pdf';
+  const tempPath = path.join(viewDir, safeName);
+  try {
+    fs.mkdirSync(viewDir, { recursive: true });
+    winLongPath.copyFile(pdfPath, tempPath);
+  } catch (error) {
+    return { success: false, error: 'Το αρχείο βρέθηκε, αλλά δεν άνοιξε.' };
+  }
+  const viaTemp = await shell.openPath(tempPath);
+  if (viaTemp) return { success: false, error: 'Το αρχείο βρέθηκε, αλλά δεν άνοιξε.' };
+  return { success: true };
+}
+
+async function storeEgkrisiPdf(projectDir, originalName, fileData, subprojectKey = null) {
+  const egkrisiCatalog = require('../app/core/egkrisiCatalog');
+  const buffer = Buffer.from(fileData || []);
+  const winLongPath = require('./winLongPath');
+  const projectRoot = path.resolve(projectDir);
+  const seenPlaces = egkrisiCatalog.egkrisiPdfRelativePlaces(subprojectKey || null)
+    .map((parts) => path.join(projectDir, ...parts))
+    .filter((dir) => {
+      const resolved = path.resolve(dir);
+      return resolved === projectRoot || resolved.startsWith(projectRoot + path.sep);
+    });
+  const occupancyOf = (candidate) => egkrisiCatalog.egkrisiPdfOccupancy(seenPlaces.map((dir) => {
+    const dest = path.join(dir, candidate);
+    if (!winLongPath.exists(dest)) return 'missing';
+    try {
+      return winLongPath.readFile(dest).equals(buffer) ? 'same' : 'different';
+    } catch {
+      return 'different';
+    }
+  }));
+  const fileName = egkrisiCatalog.reserveEgkrisiPdfName(originalName, occupancyOf);
+  const dest = path.join(projectDir, fileName);
+  const resolved = path.resolve(dest);
+  const root = path.resolve(projectDir);
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    throw new Error('Μη επιτρεπτό όνομα αρχείου');
+  }
+  if (occupancyOf(fileName) === 'missing') {
+    await winLongPath.writeFile(dest, buffer);
+  }
+  return fileName;
 }
 
 // Load egkriseis data from JSON
@@ -10874,30 +10904,10 @@ ipcMain.handle('view-egkriseis-pdf', async (event, projectFolderName, pdfName, s
   try {
     const pdfPath = resolveEgkrisiPdfPath(projectFolderName, pdfName, subFolderName);
 
-    if (!pdfPath || !fs.existsSync(pdfPath)) {
-      return { success: false, error: 'PDF file not found' };
+    if (!pdfPath || !require('./winLongPath').exists(pdfPath)) {
+      return { success: false, error: 'Το αρχείο δεν βρέθηκε στον φάκελο της έγκρισης.' };
     }
-    
-    // Use the generic file opener for all files
-    console.log('Attempting to open egkriseis PDF with exec:', pdfPath);
-    return new Promise((resolve, reject) => {
-      exec(`start "" "${pdfPath}"`, (error, stdout, stderr) => {
-        if (error) {
-          console.error('Error opening egkriseis PDF with exec:', error);
-          console.error('stderr:', stderr);
-          // Fallback: try with shell.openPath
-          shell.openPath(pdfPath).then(() => {
-            resolve({ success: true });
-          }).catch(openError => {
-            console.error('Error opening egkriseis PDF with shell.openPath:', openError);
-            reject(openError);
-          });
-        } else {
-          console.log('Egkriseis PDF opened successfully with exec');
-          resolve({ success: true });
-        }
-      });
-    });
+    return openFoundEgkrisiPdf(pdfPath);
   } catch (error) {
     console.error('Error viewing egkriseis PDF:', error);
     return { success: false, error: error.message };
@@ -10909,8 +10919,8 @@ ipcMain.handle('download-egkriseis-pdf', async (event, projectFolderName, pdfNam
   try {
     const pdfPath = resolveEgkrisiPdfPath(projectFolderName, pdfName, subFolderName);
 
-    if (!pdfPath || !fs.existsSync(pdfPath)) {
-      return { success: false, error: 'PDF file not found' };
+    if (!pdfPath || !require('./winLongPath').exists(pdfPath)) {
+      return { success: false, error: 'Το αρχείο δεν βρέθηκε στον φάκελο της έγκρισης.' };
     }
 
     return { success: true, filePath: pdfPath };
@@ -10935,7 +10945,7 @@ ipcMain.handle('show-save-dialog', async (event, options) => {
 // Copy file
 ipcMain.handle('copy-file', async (event, sourcePath, destinationPath) => {
   try {
-    fs.copyFileSync(sourcePath, destinationPath);
+    require('./winLongPath').copyFile(sourcePath, destinationPath);
     return { success: true };
   } catch (error) {
     console.error('Error copying file:', error);
@@ -11095,12 +11105,7 @@ ipcMain.handle('save-egkriseis-data', async (event, saveData) => {
       });
       
       for (const file of saveData.projectFiles) {
-        const fileName = file.name;
-        const filePath = path.join(projectDir, fileName);
-        
-        // Write file data to project directory - ASYNC
-        const fileBuffer = Buffer.from(file.data);
-        await fs.promises.writeFile(filePath, fileBuffer);
+        const fileName = await storeEgkrisiPdf(projectDir, file.name, file.data);
         
         // Add to modifications if not already present
         if (!projectData.modifications.includes(fileName)) {
@@ -11239,14 +11244,9 @@ ipcMain.handle('save-egkriseis-data', async (event, saveData) => {
           for (const file of saveData.subprojectFiles) {
             // Αν το αρχείο έχει subprojectKey, το προσθέτουμε μόνο στο συγκεκριμένο υποέργο
             if (file.subprojectKey && file.subprojectKey === subprojectKey) {
-            const fileName = file.name;
-            const filePath = path.join(projectDir, fileName);
+            const fileName = await storeEgkrisiPdf(projectDir, file.name, file.data, subprojectKey);
               
               console.log(`    ✅ Adding file "${fileName}" to subproject ${subprojectKey}`);
-            
-            // Write file data to project directory - ASYNC
-            const fileBuffer = Buffer.from(file.data);
-            await fs.promises.writeFile(filePath, fileBuffer);
             
             // Add to subproject pdfs if not already present
             if (!projectData.subprojects[subprojectKey].pdfs.includes(fileName)) {
@@ -11300,12 +11300,7 @@ ipcMain.handle('save-egkriseis-data', async (event, saveData) => {
           for (const file of saveData.subprojectFiles) {
             // Αν το αρχείο έχει subprojectKey, το προσθέτουμε μόνο στο συγκεκριμένο υποέργο
             if (file.subprojectKey && file.subprojectKey === subprojectKey) {
-            const fileName = file.name;
-            const filePath = path.join(projectDir, fileName);
-            
-            // Write file data to project directory - ASYNC
-            const fileBuffer = Buffer.from(file.data);
-            await fs.promises.writeFile(filePath, fileBuffer);
+            const fileName = await storeEgkrisiPdf(projectDir, file.name, file.data, subprojectKey);
             
             // Add to subproject pdfs if not already present
             if (!projectData.subprojects[subprojectKey].pdfs.includes(fileName)) {
@@ -11718,18 +11713,31 @@ ipcMain.handle('save-egkriseis-data', async (event, saveData) => {
   }
 });
 
-function unlinkResolvedEgkrisiPdf(projectFolderName, pdfFileName) {
-  const pdfPath = resolveEgkrisiPdfPath(projectFolderName, pdfFileName);
-  if (!pdfPath) return;
-  const root = path.resolve(dataDir, 'ΕΓΚΡΙΣΕΙΣ ΔΙΑΘΕΣΗΣ ΠΙΣΤΩΣΗΣ');
-  const resolved = path.resolve(pdfPath);
-  const relative = path.relative(root, resolved);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) return;
-  try {
-    fs.unlinkSync(resolved);
-  } catch (fileError) {
-    console.error('Error deleting PDF file:', fileError);
+function unlinkEgkrisiPdfCopies(projectFolderName, pdfFileName, subprojectKey, includeShared) {
+  const winLongPath = require('./winLongPath');
+  const base = path.join(dataDir, 'ΕΓΚΡΙΣΕΙΣ ΔΙΑΘΕΣΗΣ ΠΙΣΤΩΣΗΣ', projectFolderName);
+  const root = path.resolve(base);
+  const places = [];
+  if (subprojectKey) {
+    places.push(path.join(base, subprojectKey, pdfFileName));
+    places.push(path.join(base, subprojectKey, 'pdf', pdfFileName));
   }
+  if (includeShared) {
+    places.push(path.join(base, pdfFileName));
+    places.push(path.join(base, 'pdf', pdfFileName));
+    places.push(path.join(base, 'project_pdf', pdfFileName));
+  }
+  places.forEach((full) => {
+    const resolved = path.resolve(full);
+    const relative = path.relative(root, resolved);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) return;
+    if (!winLongPath.exists(full)) return;
+    try {
+      winLongPath.removeFile(full);
+    } catch (fileError) {
+      console.error('Error deleting PDF file:', fileError);
+    }
+  });
 }
 
 function refreshEgkrisiPdfCount(projectData) {
@@ -11766,7 +11774,7 @@ ipcMain.handle('delete-egkrisi-pdf-from-subproject', async (event, projectFolder
     }
 
     if (!outcome.fileStillNeeded) {
-      unlinkResolvedEgkrisiPdf(projectFolderName, pdfFileName);
+      unlinkEgkrisiPdfCopies(projectFolderName, pdfFileName, subprojectKey, true);
     }
     
     refreshEgkrisiPdfCount(projectData);
@@ -11813,11 +11821,15 @@ ipcMain.handle('delete-egkrisi-pdf-completely', async (event, projectFolderName,
     
     const projectData = existingData.projects[projectFolderName];
     const egkrisiCatalog = require('../app/core/egkrisiCatalog');
+    const ownedKeys = Object.keys(projectData.subprojects || {});
     const outcome = egkrisiCatalog.removeEgkrisiPdfFromAllSubprojects(projectData, pdfFileName);
     const removedCount = outcome.removedCount;
 
     if (!outcome.fileStillNeeded) {
-      unlinkResolvedEgkrisiPdf(projectFolderName, pdfFileName);
+      ownedKeys.forEach((key) => {
+        unlinkEgkrisiPdfCopies(projectFolderName, pdfFileName, key, false);
+      });
+      unlinkEgkrisiPdfCopies(projectFolderName, pdfFileName, null, true);
     }
     
     refreshEgkrisiPdfCount(projectData);
@@ -11857,29 +11869,12 @@ function egkrisiProjectDir(projectFolderName) {
   return dir;
 }
 
-function deleteNamedFilesInEgkrisiProject(projectFolderName, fileNames) {
-  const dir = egkrisiProjectDir(projectFolderName);
-  if (!dir || !fs.existsSync(dir)) return;
-  const wanted = new Set((fileNames || []).filter(Boolean));
-  if (wanted.size === 0) return;
-  const walk = (current) => {
-    let entries = [];
-    try {
-      entries = fs.readdirSync(current, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.forEach((entry) => {
-      const full = path.join(current, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (wanted.has(entry.name)) {
-        try { fs.unlinkSync(full); } catch (fileError) {
-          console.error('Error deleting PDF file:', fileError);
-        }
-      }
-    });
-  };
-  walk(dir);
+function deleteNamedFilesInEgkrisiProject(projectFolderName, fileNames, subprojectKey) {
+  const names = (fileNames || []).filter(Boolean);
+  if (names.length === 0) return;
+  names.forEach((name) => {
+    unlinkEgkrisiPdfCopies(projectFolderName, name, subprojectKey, true);
+  });
 }
 
 function removeEgkrisiProjectFolder(projectFolderName) {
@@ -11960,7 +11955,7 @@ ipcMain.handle('delete-egkrisi-subproject', async (event, projectFolderName, sub
       );
       removeEgkrisiLinkFiles(rowLinks.concat(projectLinks));
     } else {
-      deleteNamedFilesInEgkrisiProject(projectFolderName, plan.filesToDelete);
+      deleteNamedFilesInEgkrisiProject(projectFolderName, plan.filesToDelete, subprojectKey);
       refreshEgkrisiPdfCount(projectData);
       removeEgkrisiLinkFiles(rowLinks);
     }
@@ -15166,14 +15161,15 @@ async function computeBackupTotals(filesToBackup, onProgress = null) {
   let files = 0;
   let bytes = 0;
   let walked = 0;
+  const winLongPath = require('./winLongPath');
   const walk = async (p) => {
     throwIfBackupAborted();
     let st;
-    try { st = fs.statSync(p); } catch (_e) { return; }
+    try { st = winLongPath.stat(p); } catch (_e) { return; }
     if (st.isDirectory()) {
       let entries = [];
-      try { entries = fs.readdirSync(p); } catch (_e) { return; }
-      for (const e of entries) await walk(path.join(p, e));
+      try { entries = winLongPath.readDir(p); } catch (_e) { return; }
+      for (const entry of entries) await walk(path.join(p, entry.name));
     } else {
       files++;
       bytes += st.size;
@@ -15372,18 +15368,15 @@ async function createBackup(options = {}) {
         const file = filesToBackup[i];
         if (backupCatalogCore.isSkippedBackupEntry(file.relativePath)) continue;
         
-        if (fs.existsSync(file.path)) {
-          const stat = fs.statSync(file.path);
+        if (require('./winLongPath').exists(file.path)) {
+          const stat = require('./winLongPath').stat(file.path);
           if (stat.isDirectory()) {
-            let kids = [];
-            try { kids = fs.readdirSync(file.path); } catch (_e) { kids = []; }
-            if (kids.length === 0) {
-              archive.append(Buffer.alloc(0), { name: `${file.relativePath.replace(/\\/g, '/')}/` });
-            } else {
-              archive.directory(file.path, file.relativePath);
-            }
+            require('./backupLongFiles').appendLongTree(archive, file.path, file.relativePath);
           } else {
-            archive.file(file.path, { name: file.relativePath });
+            archive.file(require('./winLongPath').toWinLongPath(file.path), {
+              name: require('./backupLongFiles').zipName(file.relativePath),
+              stats: stat
+            });
           }
         }
         
@@ -16321,9 +16314,7 @@ function extractZip(zipPath, extractTo, onProgress) {
         if (/\/$/.test(entry.fileName)) {
           // Directory entry
           const dirPath = safePath;
-          if (!fs.existsSync(dirPath)) {
-            fs.mkdirSync(dirPath, { recursive: true });
-          }
+          try { require('./winLongPath').mkdirp(dirPath); } catch (mkdirErr) { return reject(mkdirErr); }
           zipfile.readEntry();
         } else {
           // File entry
@@ -16333,11 +16324,9 @@ function extractZip(zipPath, extractTo, onProgress) {
             const filePath = safePath;
             const dirPath = path.dirname(filePath);
             
-            if (!fs.existsSync(dirPath)) {
-              fs.mkdirSync(dirPath, { recursive: true });
-            }
+            try { require('./winLongPath').mkdirp(dirPath); } catch (mkdirErr) { return reject(mkdirErr); }
             
-            const writeStream = fs.createWriteStream(filePath);
+            const writeStream = fs.createWriteStream(require('./winLongPath').toWinLongPath(filePath));
             readStream.pipe(writeStream);
             
             writeStream.on('close', () => {

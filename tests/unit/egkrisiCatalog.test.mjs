@@ -320,3 +320,35 @@ test('άγνωστη γραμμή δεν πειράζει τις υπόλοιπ�
   assert.equal(outcome.removed, false);
   assert.deepEqual(project.subprojects.a.pdfs, ['koino.pdf']);
 });
+
+test('ίδιο όνομα με διαφορετικό PDF δεν σκεπάζει το αρχείο που ήδη βλέπει το υποέργο', () => {
+  assert.equal(egk.egkrisiPdfOccupancy(['missing', 'different', 'same']), 'different');
+  assert.equal(egk.egkrisiPdfOccupancy(['same', 'missing']), 'same');
+  assert.equal(egk.egkrisiPdfOccupancy(['missing', 'missing']), 'missing');
+  const name = egk.reserveEgkrisiPdfName('03-09-2024.pdf', (candidate) => (
+    candidate === '03-09-2024.pdf' ? 'different' : 'missing'
+  ));
+  assert.equal(name, '03-09-2024 (2).pdf');
+});
+
+test('η προβολή υποέργου δεν ψάχνει στον φάκελο άλλου υποέργου', () => {
+  const places = egk.egkrisiPdfRelativePlaces('1_γέφυρα');
+  const folders = places.map((parts) => parts[0] || '');
+  assert.deepEqual(folders, ['1_γέφυρα', '1_γέφυρα', '', 'pdf']);
+  const modificationPlaces = egk.egkrisiPdfRelativePlaces(null).map((parts) => parts[0] || '');
+  assert.equal(modificationPlaces.includes('1_γέφυρα'), false);
+  assert.equal(modificationPlaces.includes('2_δρόμος'), false);
+});
+
+test('δύο διαφορετικά PDF με το ίδιο όνομα δεν σκεπάζουν το ένα το άλλο', () => {
+  const files = { 'έγκριση.pdf': 'different' };
+  const probe = (name) => files[name] || 'missing';
+  const kept = egk.reserveEgkrisiPdfName('έγκριση.pdf', probe);
+  assert.equal(kept, 'έγκριση (2).pdf');
+  const again = egk.reserveEgkrisiPdfName('C:\\άλλος\\έγκριση.pdf', (name) => (
+    name === 'έγκριση.pdf' ? 'different' : name === 'έγκριση (2).pdf' ? 'same' : 'missing'
+  ));
+  assert.equal(again, 'έγκριση (2).pdf');
+  assert.equal(egk.reserveEgkrisiPdfName('έγκριση.pdf', () => 'same'), 'έγκριση.pdf');
+  assert.equal(egk.reserveEgkrisiPdfName('..\\έξω.pdf', () => 'missing'), 'έξω.pdf');
+});

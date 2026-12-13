@@ -479,10 +479,10 @@ const DraftRemove = styled.button`
 `;
 
 const Hint = styled.div`
-  margin: 0.28rem 0.3rem 0 2.6rem;
-  color: #94a3b8;
-  font-size: 0.74rem;
-  line-height: 1.35;
+  margin: 0.35rem 0.3rem 0 2.6rem;
+  color: #475569;
+  font-size: 0.8rem;
+  line-height: 1.45;
 `;
 
 const waitPulse = keyframes`
@@ -890,9 +890,19 @@ function skippedSendWarning(email, expected) {
 }
 
 function skippedFileWarning(email) {
-  const names = email && Array.isArray(email.skippedFiles) ? email.skippedFiles.filter(Boolean) : [];
-  if (!names.length) return '';
-  return `Δεν εστάλησαν με email: ${names.join(', ')}.`;
+  if (!email || email.success === false || email.skipped) return '';
+  const overflow = Array.isArray(email.overflowFiles) ? email.overflowFiles.filter(Boolean) : [];
+  const skipped = Array.isArray(email.skippedFiles) ? email.skippedFiles.filter(Boolean) : [];
+  const rest = skipped.filter((name) => !overflow.includes(name));
+  if (!overflow.length && !rest.length) return '';
+  const parts = ['Το email στάλθηκε.'];
+  if (overflow.length) {
+    parts.push(`Δεν χώρεσαν: ${overflow.join(', ')}. Όποιος το έλαβε βλέπει τα ονόματα. Στην εφαρμογή τα βρίσκει μέσα στην εκκρεμότητα. Όποιος δεν έχει πρόσβαση, τα ζητά από τον συνάδελφο που τον πρόσθεσε.`);
+  }
+  if (rest.length) {
+    parts.push(`Δεν μπήκαν στο email: ${rest.join(', ')}.`);
+  }
+  return parts.join(' ');
 }
 
 function initialsOf(name) {
@@ -1457,7 +1467,9 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                   });
                   rows.sort((a, b) => String(a.at).localeCompare(String(b.at)));
                   if (!rows.length) {
-                    const canReplyByEmail = canTalk && emailOn && !emailBlocked && (selected.participants || []).length > 0;
+                    const canReplyByEmail = canTalk && emailOn && !emailBlocked && (
+                      (selected.participants || []).length > 0 || (selected.externalRecipients || []).length > 0
+                    );
                     return (
                       <ThreadEmpty>
                         {!canTalk
@@ -1532,7 +1544,7 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                   {emailBlocked && ((selected.participants || []).length || (selected.externalRecipients || []).length) ? (
                     <Hint>Το email δεν φεύγει. Ο αποθηκευμένος κωδικός δεν ανοίγει σε αυτόν τον υπολογιστή. Βάλτε τον ξανά στις Ρυθμίσεις Email.</Hint>
                   ) : emailOn && ((selected.participants || []).length || (selected.externalRecipients || []).length) ? (
-                    <Hint>Με την αποστολή, οι υπόλοιποι παίρνουν email με όλη τη συνομιλία. Η απάντησή τους από το email φαίνεται εδώ.</Hint>
+                    <Hint>Με την αποστολή, οι υπόλοιποι παίρνουν email με τη συνομιλία. Τα αρχεία που είναι ήδη μέσα δεν ξαναστέλνονται με αυτό το μήνυμα. Η απάντηση από το email φαίνεται εδώ.</Hint>
                   ) : null}
                 </Dock>
               ) : null}
@@ -1550,8 +1562,8 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                 <HeroTitle>{editing.id ? 'Επεξεργασία εκκρεμότητας' : 'Νέα εκκρεμότητα'}</HeroTitle>
                 <HeroSubtitle>
                   {editing.id
-                    ? 'Διόρθωσε ό,τι χρειάζεται. Οι συνάδελφοι που προσθέτεις παίρνουν email με όλη τη συνομιλία.'
-                    : 'Γράψε τι πρέπει να θυμάσαι και βάλε από τώρα τα αρχεία. Αν διαλέξεις συνάδελφο, του στέλνεται email.'}
+                    ? 'Διόρθωσε ό,τι χρειάζεται. Όποιος προστίθεται τώρα παίρνει email με τη συνομιλία και τα αρχεία που χωράνε. Αν κάτι μείνει έξω, το email γράφει το όνομά του.'
+                    : 'Γράψε τι πρέπει να θυμάσαι και βάλε από τώρα τα αρχεία. Αν διαλέξεις συνάδελφο ή κάποιον από τον εξωτερικό κατάλογο, του στέλνεται email. Αν τα αρχεία είναι πολλά, το email λέει ποια δεν χώρεσαν.'}
                 </HeroSubtitle>
               </FormHero>
               <FormBody>
@@ -1759,11 +1771,23 @@ function PendingItemsManager({ isOpen, onClose, currentUser, onChanged }) {
                         </Notice>
                       );
                     }
-                    if (!emailOn && ((editing.participants || []).length || (editing.externalRecipients || []).length)) {
-                      return <Notice>Το email δεν είναι ρυθμισμένο. Οι χρήστες της εφαρμογής θα τη δουν μόνο μέσα στην εφαρμογή.</Notice>;
+                    const hasPeople = (editing.participants || []).length || (editing.externalRecipients || []).length;
+                    if (!emailOn && hasPeople) {
+                      return <Notice>Το email δεν είναι ρυθμισμένο. Οι χρήστες της εφαρμογής θα τη δουν μόνο μέσα στην εφαρμογή. Όσοι είναι μόνο στον εξωτερικό κατάλογο δεν ειδοποιούνται.</Notice>;
                     }
-                    if (!missing.length) return null;
-                    return <NoticeWarn>{missing.join(', ')} δεν έχει email και δεν θα ειδοποιηθεί.</NoticeWarn>;
+                    if (!hasPeople) return null;
+                    const reach = (
+                      <Notice>
+                        Οι χρήστες της εφαρμογής τη βλέπουν και μέσα στην εφαρμογή. Όσοι είναι μόνο στον εξωτερικό κατάλογο τη βλέπουν στο email. Αν τα αρχεία δεν χωρέσουν όλα, το email γράφει ποια έμειναν έξω.
+                      </Notice>
+                    );
+                    if (!missing.length) return reach;
+                    return (
+                      <>
+                        <NoticeWarn>{missing.join(', ')} δεν έχει email και δεν θα ειδοποιηθεί. Την εκκρεμότητα τη βλέπει μόνο μέσα στην εφαρμογή.</NoticeWarn>
+                        {reach}
+                      </>
+                    );
                   })()}
                 </Section>
                 <RowActions>

@@ -4,10 +4,9 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
-const fse = require('fs-extra');
 const yauzl = require('yauzl');
+const winLongPath = require('./winLongPath');
 
 const DEFAULT_EXCLUDE = new Set([
   'backups',
@@ -32,14 +31,14 @@ function isProtectedEntry(name, opts) {
 }
 
 function resolveExtractedSourceDir(tempExtractDir) {
-  if (!tempExtractDir || !fs.existsSync(tempExtractDir)) return null;
+  if (!tempExtractDir || !winLongPath.exists(tempExtractDir)) return null;
   const nested = path.join(tempExtractDir, 'dedomena_ergon');
-  return fs.existsSync(nested) ? nested : tempExtractDir;
+  return winLongPath.exists(nested) ? nested : tempExtractDir;
 }
 
 function listRestoreEntries(dir, opts) {
-  if (!dir || !fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((name) => !isProtectedEntry(name, opts));
+  if (!dir || !winLongPath.exists(dir)) return [];
+  return winLongPath.readDir(dir).map((entry) => entry.name).filter((name) => !isProtectedEntry(name, opts));
 }
 
 function isExtractedRestoreReady(sourceDir, opts) {
@@ -95,20 +94,19 @@ async function applyFullRestore(input) {
     throw new Error('Το αντίγραφο είναι κενό ή δεν μπορεί να διαβαστεί.');
   }
 
-  const sourceNames = fs.readdirSync(sourceDir);
+  const sourceNames = winLongPath.readDir(sourceDir).map((entry) => entry.name);
   const toCopy = sourceNames.filter((name) => !isProtectedEntry(name, ctx));
   const applied = [];
   for (let i = 0; i < toCopy.length; i++) {
     const name = toCopy[i];
     const src = path.join(sourceDir, name);
     const dest = path.join(dataDir, name);
-    const st = fs.statSync(src);
-    if (st.isDirectory()) {
-      if (fs.existsSync(dest)) fs.rmSync(dest, { recursive: true, force: true });
-      fse.copySync(src, dest);
-    } else {
-      if (fs.existsSync(dest)) fs.unlinkSync(dest);
-      fs.copyFileSync(src, dest);
+    const st = winLongPath.stat(src);
+    if (winLongPath.exists(dest)) winLongPath.removeTree(dest);
+    if (st.isDirectory()) winLongPath.copyTree(src, dest);
+    else {
+      winLongPath.mkdirp(path.dirname(dest));
+      winLongPath.copyFile(src, dest);
     }
     applied.push(name);
     if (onProgress) {
@@ -123,13 +121,10 @@ async function applyFullRestore(input) {
   }
 
   const sourceSet = new Set(toCopy);
-  for (const name of fs.readdirSync(dataDir)) {
+  for (const name of winLongPath.readDir(dataDir).map((entry) => entry.name)) {
     if (isProtectedEntry(name, ctx)) continue;
     if (sourceSet.has(name)) continue;
-    const dest = path.join(dataDir, name);
-    const st = fs.statSync(dest);
-    if (st.isDirectory()) fs.rmSync(dest, { recursive: true, force: true });
-    else fs.unlinkSync(dest);
+    winLongPath.removeTree(path.join(dataDir, name));
   }
 
   return { applied };

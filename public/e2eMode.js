@@ -135,6 +135,9 @@ function captureE2EMail(entry) {
   };
   if (entry && entry.replyTo) row.replyTo = String(entry.replyTo);
   if (entry && entry.html) row.html = String(entry.html);
+  if (Array.isArray(entry && entry.attachments)) {
+    row.attachments = entry.attachments.map((name) => String(name || '')).filter(Boolean);
+  }
   mailOutbox.push(row);
   return true;
 }
