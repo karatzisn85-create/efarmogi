@@ -1,0 +1,22 @@
+{
+  "id": "task-group",
+  "title": "Προσφυγή αυθαίρετου",
+  "description": "Κοινός φάκελος",
+  "status": "pending",
+  "priority": "normal",
+  "assignees": [
+    "maria",
+    "nikos"
+  ],
+  "createdBy": "admin",
+  "files": [],
+  "comments": [],
+  "statusHistory": [],
+  "withdrawnByAssigner": false,
+  "leftArchiveBy": [],
+  "departedAssignees": [],
+  "createdAt": "2026-08-21T10:00:00.000Z",
+  "updatedAt": "2026-08-21T10:00:00.000Z",
+  "mailToken": "1fd5af255f",
+  "outboundMessageIds": []
+}

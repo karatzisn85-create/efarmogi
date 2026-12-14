@@ -1,0 +1,22 @@
+{
+  "logs": [
+    {
+      "id": "audit-seed-1",
+      "timestamp": "2026-08-20T10:00:00.000Z",
+      "userFullName": "Διαχειριστής Επίδειξης",
+      "userRole": "SUPERADMIN",
+      "user": "Διαχειριστής Επίδειξης",
+      "action": "create",
+      "entityType": "subproject",
+      "entityId": "sub-bridge",
+      "entityTitle": "Γέφυρα Κάτω Κάμπου",
+      "details": "Δοκιμαστική καταγραφή",
+      "changes": {
+        "projectTitle": {
+          "old": "",
+          "new": "Οδικό δίκτυο Αλκυονίδας"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "projectId": "proj-done",
+  "subprojectId": "sub-paid",
+  "projectTitle": "Ολοκληρωμένο έργο σχολείου",
+  "subprojectTitle": "Αίθουσα εκδηλώσεων",
+  "kaCode": "10-0400.100",
+  "projectStatus": "ΟΛΟΚΛΗΡΩΜΕΝΟ ΚΑΙ ΑΠΟΠΛΗΡΩΜΕΝΟ",
+  "projectType": "ΕΡΓΟ",
+  "implementationForm": "Μια Σύμβαση",
+  "createdAt": "2021-01-01T08:00:00.000Z",
+  "updatedAt": "2023-01-01T08:00:00.000Z",
+  "supervisorEngineerIds": [
+    "user:maria"
+  ],
+  "approvedAmount": "80.000,00",
+  "contractAmount": "75.000,00",
+  "municipalUnit": "Αλκυονίδας",
+  "fileGroups": [],
+  "contracts": [],
+  "egkriseisDialthesisPistosis": [],
+  "fundingSource": "ΕΣΠΑ 2021_2027",
+  "fundingDetails": "0501. ΕΠ Ανταγωνιστικότητα"
+}

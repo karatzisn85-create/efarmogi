@@ -1,0 +1,21 @@
+{
+  "projectId": "proj-drop",
+  "subprojectId": "sub-abandoned",
+  "projectTitle": "Απενταγμένο έργο",
+  "subprojectTitle": "Ακυρωμένη μελέτη",
+  "kaCode": "10-0500.100",
+  "projectStatus": "ΑΠΕΝΤΑΓΜΕΝΟ",
+  "projectType": "ΜΕΛΕΤΗ",
+  "implementationForm": "Μια Σύμβαση",
+  "createdAt": "2020-01-01T08:00:00.000Z",
+  "updatedAt": "2020-06-01T08:00:00.000Z",
+  "supervisorEngineerIds": [
+    "user:maria"
+  ],
+  "fileGroups": [],
+  "contracts": [],
+  "egkriseisDialthesisPistosis": [],
+  "fundingSource": "ΕΣΠΑ 2021_2027",
+  "fundingDetails": "0501. ΕΠ Ανταγωνιστικότητα",
+  "approvedAmount": "100.000,00"
+}

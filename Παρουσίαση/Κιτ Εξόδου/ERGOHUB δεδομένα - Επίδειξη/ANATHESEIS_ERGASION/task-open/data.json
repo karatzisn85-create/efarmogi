@@ -1,0 +1,21 @@
+{
+  "id": "task-open",
+  "title": "Έλεγχος γέφυρας",
+  "description": "Επίσκεψη στο πεδίο",
+  "status": "pending",
+  "priority": "normal",
+  "assignees": [
+    "maria"
+  ],
+  "createdBy": "admin",
+  "files": [],
+  "comments": [],
+  "statusHistory": [],
+  "withdrawnByAssigner": false,
+  "leftArchiveBy": [],
+  "departedAssignees": [],
+  "createdAt": "2026-08-20T10:00:00.000Z",
+  "updatedAt": "2026-08-20T10:00:00.000Z",
+  "mailToken": "d9c146f1e6",
+  "outboundMessageIds": []
+}

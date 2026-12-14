@@ -1,0 +1,25 @@
+{
+  "projectId": "proj-study",
+  "subprojectId": "sub-study",
+  "projectTitle": "Μελέτες αντιπλημμυρικής προστασίας",
+  "subprojectTitle": "Οριστική μελέτη ρεμάτων",
+  "kaCode": "10-0700.100",
+  "projectStatus": "ΥΠΟ ΒΡΑΧΥΠΡΟΘΕΣΜΗ ΩΡΙΜΑΝΣΗ",
+  "projectType": "ΜΕΛΕΤΗ",
+  "implementationForm": "Μια Σύμβαση",
+  "fundingSource": "ΠΔΕ",
+  "fundingDetails": "ΣΑΕΠ 123",
+  "approvedAmount": "45.000,00",
+  "projectBudget": "45.000,00",
+  "supervisorEngineerIds": [
+    "user:nikos"
+  ],
+  "supervisorChargeOutsideEngineers": false,
+  "supervisorChargeFreePrimary": "",
+  "supervisorChargeFreeParticipants": "",
+  "fileGroups": [],
+  "contracts": [],
+  "egkriseisDialthesisPistosis": [],
+  "createdAt": "2025-01-15T08:00:00.000Z",
+  "updatedAt": "2025-01-15T08:00:00.000Z"
+}

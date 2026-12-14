@@ -1,0 +1,16 @@
+{
+  "prosklisiId": "psk-submitted-soon",
+  "title": "Πρόσκληση υποβληθείσα με ανοιχτή λήξη",
+  "deadline": "2026-12-18",
+  "status": "Υποβληθέν ΤΔΠ",
+  "code": "PSK-401",
+  "linkedProjects": [
+    {
+      "title": "Οδικό δίκτυο Αλκυονίδας",
+      "projectId": "proj-road"
+    }
+  ],
+  "createdAt": "2024-06-01T08:00:00.000Z",
+  "updatedAt": "2024-06-01T08:00:00.000Z",
+  "fileGroups": []
+}

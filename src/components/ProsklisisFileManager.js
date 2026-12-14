@@ -537,6 +537,12 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
   const [openCardIds, setOpenCardIds] = useState({});
   const [dateDraft, setDateDraft] = useState({});
   const [markingKey, setMarkingKey] = useState('');
+  const [renamingKey, setRenamingKey] = useState('');
+  const [renameDraft, setRenameDraft] = useState('');
+  const [deleteChoiceKey, setDeleteChoiceKey] = useState('');
+  const [actBusy, setActBusy] = useState(false);
+  const actBusyRef = useRef(false);
+  const deletePromptRef = useRef(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTitle, setManualTitle] = useState('');
   const [expandedGroupIds, setExpandedGroupIds] = useState({});
@@ -571,6 +577,10 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
       setOpenCardIds({});
       setDateDraft({});
       setMarkingKey('');
+      setRenamingKey('');
+      setRenameDraft('');
+      setDeleteChoiceKey('');
+      setActBusy(false);
       setManualOpen(false);
       setManualTitle('');
       loadFiles();
@@ -599,6 +609,12 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       if (renameTarget) return;
+      if (renamingKey || deleteChoiceKey) {
+        setRenamingKey('');
+        setRenameDraft('');
+        setDeleteChoiceKey('');
+        return;
+      }
       if (document.querySelector('[data-testid="confirm-yes"]')) return;
       if (typeof window.cleanupFolderModal === 'function' || typeof window.cleanupSubfolderModal === 'function') {
         return;
@@ -608,7 +624,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, suspended, renameTarget]);
+  }, [isOpen, suspended, renameTarget, renamingKey, deleteChoiceKey]);
 
   const loadFiles = async () => {
     setLoading(true);
@@ -722,9 +738,19 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
   };
 
   const cardIsOpen = (card) => {
+    if (renamingKey === card.key || deleteChoiceKey === card.key) return true;
     if (Object.prototype.hasOwnProperty.call(openCardIds, card.key)) return !!openCardIds[card.key];
     return shelf.singleCardStartsOpen;
   };
+
+  const ownedFileCount = (card) => (
+    (card.files || []).length
+    + (card.groups || []).reduce((sum, group) => sum + prosklisiFileGroups.countGroupFiles(group), 0)
+  );
+
+  const actIsEditable = (card) => !!(
+    canManageWorkflow && card.persisted && card.submissionId && !card.boundToOrimanthi
+  );
 
   const ensureCardSubmission = async (card) => {
     if (card.submissionId) return card.submissionId;
@@ -1850,29 +1876,183 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
     await reloadAfterEdit();
   };
 
+  const claimAct = () => {
+    if (actBusyRef.current) return false;
+    actBusyRef.current = true;
+    setActBusy(true);
+    return true;
+  };
+
+  const releaseAct = () => {
+    actBusyRef.current = false;
+    setActBusy(false);
+  };
+
   const createManualSubmission = async () => {
     const title = manualTitle.trim();
     if (!title) {
       showToast('Δώστε τίτλο στην υποβολή', 'warning');
       return;
     }
-    const result = await ipcRenderer.invoke('update-prosklisi-submission', {
-      action: 'ensure',
-      prosklisiId,
-      title,
-      orimanthiProposalId: '',
-      newId: uuidv4(),
-    });
-    if (!result?.success) {
-      showToast(result?.error || 'Η υποβολή δεν δημιουργήθηκε', 'error');
+    if (!claimAct()) return;
+    try {
+      const result = await ipcRenderer.invoke('update-prosklisi-submission', {
+        action: 'ensure',
+        prosklisiId,
+        title,
+        orimanthiProposalId: '',
+        newId: uuidv4(),
+      });
+      if (!result?.success) {
+        showToast(result?.error || 'Η υποβολή δεν δημιουργήθηκε', 'error');
+        return;
+      }
+      setManualOpen(false);
+      setManualTitle('');
+      if (result.submission?.id) {
+        setOpenCardIds((prev) => ({ ...prev, [result.submission.id]: true }));
+      }
+      await reloadAfterEdit();
+    } finally {
+      releaseAct();
+    }
+  };
+
+  const saveActTitle = async (card) => {
+    if (!claimAct()) return;
+    const title = renameDraft.trim();
+    if (!title) {
+      showToast('Δώστε τίτλο στην πράξη', 'warning');
+      releaseAct();
       return;
     }
-    setManualOpen(false);
-    setManualTitle('');
-    if (result.submission?.id) {
-      setOpenCardIds((prev) => ({ ...prev, [result.submission.id]: true }));
+    try {
+      const result = await ipcRenderer.invoke('update-prosklisi-submission', {
+        action: 'rename',
+        prosklisiId,
+        submissionId: card.submissionId,
+        title,
+      });
+      if (!result?.success) {
+        showToast(result?.error || 'Η πράξη δεν μετονομάστηκε', 'error');
+        return;
+      }
+      setRenamingKey('');
+      setRenameDraft('');
+      showToast('Η πράξη μετονομάστηκε', 'success');
+      await reloadAfterEdit();
+    } finally {
+      releaseAct();
     }
-    await reloadAfterEdit();
+  };
+
+  const namesOnAct = (card) => {
+    const names = new Set();
+    (card.files || []).forEach((file) => {
+      if (file?.fileName) names.add(file.fileName);
+    });
+    const walk = (group) => {
+      (group?.files || []).forEach((file) => {
+        const name = typeof file === 'string' ? file : file?.fileName;
+        if (name) names.add(name);
+      });
+      (group?.subgroups || []).forEach(walk);
+    };
+    (card.groups || []).forEach(walk);
+    return names;
+  };
+
+  const forgetActSelection = (card) => {
+    const names = namesOnAct(card);
+    if (!names.size) return;
+    setSelectedFiles((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      names.forEach((name) => {
+        if (next.delete(name)) changed = true;
+      });
+      return changed ? next : prev;
+    });
+  };
+
+  const commitDeleteAct = async (card, keepFiles) => {
+    if (!claimAct()) return;
+    try {
+      const result = await ipcRenderer.invoke('update-prosklisi-submission', {
+        action: 'remove',
+        prosklisiId,
+        submissionId: card.submissionId,
+        keepFiles,
+      });
+      if (!result?.success) {
+        showToast(result?.error || 'Η πράξη δεν διαγράφηκε', 'error');
+        return;
+      }
+      const owned = ownedFileCount(card);
+      const hadPieces = owned > 0 || (card.groups || []).length > 0;
+      setDeleteChoiceKey('');
+      setRenamingKey('');
+      forgetActSelection(card);
+      if (!keepFiles && hadPieces) {
+        showToast(
+          owned > 0
+            ? 'Η πράξη διαγράφηκε μαζί με τα αρχεία της.'
+            : 'Η πράξη διαγράφηκε μαζί με τους φακέλους της.',
+          'success'
+        );
+      } else if (keepFiles && hadPieces) {
+        showToast(
+          owned > 0
+            ? 'Η πράξη διαγράφηκε. Τα αρχεία έμειναν στην πρόσκληση.'
+            : 'Η πράξη διαγράφηκε. Οι φάκελοι έμειναν στην πρόσκληση.',
+          'success'
+        );
+      } else {
+        showToast('Η πράξη διαγράφηκε.', 'success');
+      }
+      await reloadAfterEdit();
+    } finally {
+      releaseAct();
+    }
+  };
+
+  const beginDeleteAct = async (card) => {
+    if (actBusyRef.current || deletePromptRef.current) return;
+    setRenamingKey('');
+    setRenameDraft('');
+    forgetActSelection(card);
+    setOpenCardIds((prev) => ({ ...prev, [card.key]: true }));
+    const owned = ownedFileCount(card);
+    const hadPieces = owned > 0 || (card.groups || []).length > 0;
+    if (!hadPieces) {
+      deletePromptRef.current = true;
+      try {
+        const ok = await showConfirm({
+          title: 'Διαγραφή πράξης',
+          message: `Να διαγραφεί η πράξη «${card.title}»;`,
+          confirmLabel: 'Διαγραφή',
+          icon: '🗑',
+        });
+        if (!ok) return;
+        await commitDeleteAct(card, true);
+      } finally {
+        deletePromptRef.current = false;
+      }
+      return;
+    }
+    setDeleteChoiceKey(card.key);
+  };
+
+  const deleteChoiceText = (card) => {
+    const owned = ownedFileCount(card);
+    if (owned > 0) {
+      const word = owned === 1 ? 'αρχείο' : 'αρχεία';
+      return `Η πράξη «${card.title}» έχει ${owned} ${word}. Τι να γίνει με αυτά;`;
+    }
+    if ((card.groups || []).length > 0) {
+      return `Η πράξη «${card.title}» έχει φακέλους. Τι να γίνει με αυτούς;`;
+    }
+    return `Να διαγραφεί η πράξη «${card.title}»;`;
   };
 
   const looseFileCount = shelf.unassignedFiles.length
@@ -1979,6 +2159,9 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
                 const fileCount = card.orimanthiFiles.length
                   + card.files.length
                   + card.groups.reduce((sum, group) => sum + prosklisiFileGroups.countGroupFiles(group), 0);
+                const editable = actIsEditable(card);
+                const renaming = renamingKey === card.key;
+                const choosingDelete = deleteChoiceKey === card.key;
                 return (
                   <SectionCard key={card.key} data-testid={`psk-submission-${card.key}`}>
                     <NodeRow>
@@ -2000,10 +2183,82 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
                           {fileCount} {fileCount === 1 ? 'αρχείο' : 'αρχεία'}
                         </GroupCount>
                       </GroupToggle>
+                      {editable && (
+                        <>
+                          <RenameIconBtn
+                            type="button"
+                            title="Μετονομασία πράξης"
+                            data-testid={`psk-submission-rename-${card.key}`}
+                            disabled={actBusy}
+                            onClick={() => {
+                              setDeleteChoiceKey('');
+                              setRenamingKey(card.key);
+                              setRenameDraft(card.title);
+                              setOpenCardIds((prev) => ({ ...prev, [card.key]: true }));
+                            }}
+                          >
+                            ✎
+                          </RenameIconBtn>
+                          <DeleteIconBtn
+                            type="button"
+                            title="Διαγραφή πράξης"
+                            data-testid={`psk-submission-delete-${card.key}`}
+                            disabled={actBusy}
+                            onClick={() => beginDeleteAct(card)}
+                          >
+                            ✕
+                          </DeleteIconBtn>
+                        </>
+                      )}
                     </NodeRow>
                     {open && (
                       <TreeChildren>
-                        {canManageWorkflow && (
+                        {editable && renaming && (
+                          <NodeRow>
+                            <DateField
+                              data-testid={`psk-submission-rename-input-${card.key}`}
+                              value={renameDraft}
+                              placeholder="Τίτλος πράξης"
+                              onChange={(event) => setRenameDraft(event.target.value)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') saveActTitle(card);
+                              }}
+                            />
+                            <QuietBtn type="button" data-testid={`psk-submission-rename-save-${card.key}`} onClick={() => saveActTitle(card)} disabled={actBusy}>
+                              Αποθήκευση
+                            </QuietBtn>
+                            <QuietBtn type="button" onClick={() => { setRenamingKey(''); setRenameDraft(''); }} disabled={actBusy}>
+                              Ακύρωση
+                            </QuietBtn>
+                          </NodeRow>
+                        )}
+                        {editable && choosingDelete && (
+                          <>
+                            <ShelfNote>{deleteChoiceText(card)}</ShelfNote>
+                            <NodeRow>
+                              <QuietBtn
+                                type="button"
+                                data-testid={`psk-submission-keep-files-${card.key}`}
+                                onClick={() => commitDeleteAct(card, true)}
+                                disabled={actBusy}
+                              >
+                                Να μείνουν στην πρόσκληση
+                              </QuietBtn>
+                              <QuietBtn
+                                type="button"
+                                data-testid={`psk-submission-drop-files-${card.key}`}
+                                onClick={() => commitDeleteAct(card, false)}
+                                disabled={actBusy}
+                              >
+                                Να διαγραφούν μαζί
+                              </QuietBtn>
+                              <QuietBtn type="button" onClick={() => setDeleteChoiceKey('')} disabled={actBusy}>
+                                Ακύρωση
+                              </QuietBtn>
+                            </NodeRow>
+                          </>
+                        )}
+                        {canManageWorkflow && !renaming && !choosingDelete && (
                           <NodeRow>
                             {card.submitted ? (
                               <QuietBtn type="button" onClick={() => declareSubmission(card, false)}>
@@ -2097,7 +2352,7 @@ function ProsklisisFileManager({ isOpen, suspended = false, onClose, onFilesChan
                       placeholder="Τίτλος πράξης"
                       onChange={(event) => setManualTitle(event.target.value)}
                     />
-                    <QuietBtn type="button" data-testid="psk-submission-create" onClick={createManualSubmission}>Δημιουργία</QuietBtn>
+                    <QuietBtn type="button" data-testid="psk-submission-create" onClick={createManualSubmission} disabled={actBusy}>Δημιουργία</QuietBtn>
                     <QuietBtn type="button" onClick={() => { setManualOpen(false); setManualTitle(''); }}>Ακύρωση</QuietBtn>
                   </NodeRow>
                 </SectionCard>

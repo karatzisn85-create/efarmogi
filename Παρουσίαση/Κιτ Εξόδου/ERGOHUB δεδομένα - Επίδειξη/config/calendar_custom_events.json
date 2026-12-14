@@ -1,0 +1,30 @@
+{
+  "events": [
+    {
+      "id": "evt-all",
+      "title": "Ειδοποίηση για όλους",
+      "description": "",
+      "dateIso": "2026-12-19T10:00:00.000Z",
+      "visibilityRoles": [],
+      "visibilityUsernames": [],
+      "createdBy": "admin",
+      "createdByFullName": "Διαχειριστής Επίδειξης",
+      "createdAt": "2026-12-11T10:00:00.000Z",
+      "updatedAt": "2026-12-11T10:00:00.000Z"
+    },
+    {
+      "id": "evt-eng",
+      "title": "Ειδοποίηση μηχανικών",
+      "description": "",
+      "dateIso": "2026-12-20T10:00:00.000Z",
+      "visibilityRoles": [
+        "ENGINEER"
+      ],
+      "visibilityUsernames": [],
+      "createdBy": "admin",
+      "createdByFullName": "Διαχειριστής Επίδειξης",
+      "createdAt": "2026-12-11T10:00:00.000Z",
+      "updatedAt": "2026-12-11T10:00:00.000Z"
+    }
+  ]
+}

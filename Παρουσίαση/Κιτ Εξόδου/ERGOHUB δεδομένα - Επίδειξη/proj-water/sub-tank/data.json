@@ -1,0 +1,32 @@
+{
+  "projectId": "proj-water",
+  "subprojectId": "sub-tank",
+  "projectTitle": "Ύδρευση Παραλίας",
+  "subprojectTitle": "Δεξαμενή Άνω Κρήνης",
+  "kaCode": "10-0200.100",
+  "projectStatus": "ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ",
+  "projectType": "ΠΡΟΜΗΘΕΙΑ",
+  "implementationForm": "Μια Σύμβαση",
+  "createdAt": "2024-02-01T08:00:00.000Z",
+  "updatedAt": "2026-12-13T16:09:19.490Z",
+  "supervisorEngineerIds": [
+    "user:nikos"
+  ],
+  "supervisorChargeOutsideEngineers": false,
+  "supervisorChargeFreePrimary": "",
+  "supervisorChargeFreeParticipants": "",
+  "khmdhsAdam": "24SYMV000000002",
+  "khmdhsContractSnapshot": {
+    "anadoxosName": "Τεχνική Α.Ε. Παραλίας",
+    "anadoxosVat": "099111111"
+  },
+  "remainingAmount": "8000",
+  "remainingAmountYear": "2025",
+  "fileGroups": [],
+  "contracts": [],
+  "egkriseisDialthesisPistosis": [],
+  "fundingSource": "ΕΣΠΑ 2021_2027",
+  "fundingDetails": "0501. ΕΠ Ανταγωνιστικότητα",
+  "approvedAmount": "100.000,00",
+  "contractEndDate": "2026-12-16"
+}

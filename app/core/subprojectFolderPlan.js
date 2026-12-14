@@ -362,6 +362,29 @@
     ].concat(changeRows(mod && mod.changes)));
   }
 
+  function linkedActTitle(prosklisi, item) {
+    var ori = String((item && item.orimanthiProposalId) || '').trim();
+    var links = (prosklisi && prosklisi.linkedOrimanthiProposals) || [];
+    var live = '';
+    if (ori) {
+      links.forEach(function (link) {
+        var id = String((link && (link.id || link.proposalId)) || '').trim();
+        var title = String((link && link.title) || '').trim();
+        if (id === ori && title) live = title;
+      });
+    }
+    return live || (item && item.title) || 'Υποβολή';
+  }
+
+  function linkedProposalsForShelf(prosklisi) {
+    return ((prosklisi && prosklisi.linkedOrimanthiProposals) || []).map(function (link) {
+      return {
+        id: String((link && (link.id || link.proposalId)) || '').trim(),
+        title: String((link && link.title) || '').trim()
+      };
+    }).filter(function (link) { return link.id; });
+  }
+
   function prosklisiRecordRows(prosklisi) {
     var api = submissionsOf();
     var norm = api.normalizeSubmissions
@@ -381,7 +404,7 @@
       var status = api.statusLabel ? api.statusLabel(item) : (item.submitted ? 'Υποβλήθηκε' : 'Εκκρεμεί η υποβολή');
       rows.push({
         label: 'Πράξη ' + (index + 1),
-        value: (item.title || 'Υποβολή') + (status ? ' — ' + status : '')
+        value: linkedActTitle(prosklisi, item) + (status ? ' — ' + status : '')
       });
     });
     return filledRows(rows);
@@ -453,7 +476,7 @@
       submissions: prosklisi.submissions,
       fileGroups: prosklisi.fileGroups,
       looseFiles: prosklisi.prosklisiFiles,
-      linkedProposals: [],
+      linkedProposals: linkedProposalsForShelf(prosklisi),
       linkedFiles: []
     }) : { cards: [], invitationGroups: prosklisi.fileGroups || [], invitationFiles: prosklisi.prosklisiFiles || [], unassignedGroups: [], unassignedFiles: [] };
     var declared = api.normalizeSubmissions

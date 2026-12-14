@@ -1,0 +1,19 @@
+{
+  "prosklisiId": "psk-modded",
+  "title": "Πρόσκληση με τροποποίηση λήξης",
+  "deadline": "2025-11-08",
+  "status": "Υπό Ωρίμανση",
+  "code": "PSK-500",
+  "axis": "Υποδομές",
+  "fundingSource": "ΕΣΠΑ 2021-2027",
+  "budgetRange": "80.000 - 120.000",
+  "linkedProjects": [
+    {
+      "title": "Οδικό δίκτυο Αλκυονίδας",
+      "projectId": "proj-road"
+    }
+  ],
+  "createdAt": "2024-06-01T08:00:00.000Z",
+  "updatedAt": "2024-06-01T08:00:00.000Z",
+  "fileGroups": []
+}

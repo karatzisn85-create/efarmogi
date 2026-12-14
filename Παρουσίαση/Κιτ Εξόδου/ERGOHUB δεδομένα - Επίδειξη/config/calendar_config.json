@@ -1,0 +1,73 @@
+{
+  "enabled": true,
+  "recipientRoles": [
+    "ADMIN",
+    "ENGINEER",
+    "USER"
+  ],
+  "recipientUsernames": [],
+  "daysBefore": [
+    30,
+    7,
+    1
+  ],
+  "notifyEventTypes": [
+    "deadline",
+    "offers_expiry",
+    "contract_end",
+    "compliance_12m",
+    "custom"
+  ],
+  "eventTypeSettings": {
+    "deadline": {
+      "enabled": true,
+      "recipientRoles": [
+        "ADMIN",
+        "ENGINEER",
+        "USER"
+      ],
+      "recipientUsernames": []
+    },
+    "offers_expiry": {
+      "enabled": true,
+      "recipientRoles": [
+        "ADMIN",
+        "ENGINEER",
+        "USER"
+      ],
+      "recipientUsernames": []
+    },
+    "contract_end": {
+      "enabled": true,
+      "recipientRoles": [
+        "ADMIN",
+        "ENGINEER",
+        "USER"
+      ],
+      "recipientUsernames": []
+    },
+    "compliance_12m": {
+      "enabled": true,
+      "recipientRoles": [
+        "ADMIN",
+        "ENGINEER",
+        "USER"
+      ],
+      "recipientUsernames": []
+    },
+    "custom": {
+      "enabled": true,
+      "recipientRoles": [
+        "ADMIN",
+        "ENGINEER",
+        "USER"
+      ],
+      "recipientUsernames": []
+    }
+  },
+  "urgentRepeat": {
+    "enabled": false,
+    "maxCount": 3,
+    "intervalHours": 24
+  }
+}

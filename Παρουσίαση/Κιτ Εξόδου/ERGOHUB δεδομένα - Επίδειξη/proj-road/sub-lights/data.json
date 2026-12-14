@@ -1,0 +1,28 @@
+{
+  "projectId": "proj-road",
+  "subprojectId": "sub-lights",
+  "projectTitle": "Οδικό δίκτυο Αλκυονίδας",
+  "subprojectTitle": "Φωτισμός κόμβου",
+  "kaCode": "10-0101.100",
+  "projectStatus": "ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ",
+  "projectType": "ΕΡΓΟ",
+  "implementationForm": "Μια Σύμβαση",
+  "createdAt": "2024-01-12T08:00:00.000Z",
+  "updatedAt": "2026-12-13T16:09:19.485Z",
+  "supervisorEngineerIds": [
+    "user:maria"
+  ],
+  "supervisorChargeOutsideEngineers": false,
+  "supervisorChargeFreePrimary": "",
+  "supervisorChargeFreeParticipants": "",
+  "khmdhsNoticeAdam": "24PROC000000001",
+  "khmdhsNoticeFetchedAt": "2026-11-03T10:00:00.000Z",
+  "khmdhsAdam": "24SYMV000000001",
+  "fileGroups": [],
+  "contracts": [],
+  "egkriseisDialthesisPistosis": [],
+  "fundingSource": "ΕΣΠΑ 2021_2027",
+  "fundingDetails": "0501. ΕΠ Ανταγωνιστικότητα",
+  "approvedAmount": "100.000,00",
+  "contractEndDate": "2026-12-22"
+}

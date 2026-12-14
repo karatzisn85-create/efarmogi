@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-13T16:15:10.498Z",
+  "entries": [
+    {
+      "projectId": "proj-done",
+      "subprojectId": "sub-paid",
+      "relPath": "proj-done/sub-paid/data.json",
+      "mtimeMs": 1797178159445.9263,
+      "projectTitle": "Ολοκληρωμένο έργο σχολείου",
+      "subprojectTitle": "Αίθουσα εκδηλώσεων"
+    },
+    {
+      "projectId": "proj-drop",
+      "subprojectId": "sub-abandoned",
+      "relPath": "proj-drop/sub-abandoned/data.json",
+      "mtimeMs": 1797178159135.5127,
+      "projectTitle": "Απενταγμένο έργο",
+      "subprojectTitle": "Ακυρωμένη μελέτη"
+    },
+    {
+      "projectId": "proj-old",
+      "subprojectId": "sub-legacy",
+      "relPath": "proj-old/sub-legacy/data.json",
+      "mtimeMs": 1797178159122.3652,
+      "projectTitle": "Παλιό έργο πλατείας",
+      "subprojectTitle": "Ανάπλαση κεντρικής πλατείας"
+    },
+    {
+      "projectId": "proj-road",
+      "subprojectId": "sub-bridge",
+      "relPath": "proj-road/sub-bridge/data.json",
+      "mtimeMs": 1797178159497.2046,
+      "projectTitle": "Οδικό δίκτυο Αλκυονίδας",
+      "subprojectTitle": "Γέφυρα Κάτω Κάμπου"
+    },
+    {
+      "projectId": "proj-road",
+      "subprojectId": "sub-lights",
+      "relPath": "proj-road/sub-lights/data.json",
+      "mtimeMs": 1797178159486.479,
+      "projectTitle": "Οδικό δίκτυο Αλκυονίδας",
+      "subprojectTitle": "Φωτισμός κόμβου"
+    },
+    {
+      "projectId": "proj-square",
+      "subprojectId": "sub-square",
+      "relPath": "proj-square/sub-square/data.json",
+      "mtimeMs": 1797178159518.0142,
+      "projectTitle": "Ανάπλαση κέντρου Αλκυονίδας",
+      "subprojectTitle": "Πλατεία Ελευθερίας"
+    },
+    {
+      "projectId": "proj-study",
+      "subprojectId": "sub-study",
+      "relPath": "proj-study/sub-study/data.json",
+      "mtimeMs": 1797178159526.8015,
+      "projectTitle": "Μελέτες αντιπλημμυρικής προστασίας",
+      "subprojectTitle": "Οριστική μελέτη ρεμάτων"
+    },
+    {
+      "projectId": "proj-supply",
+      "subprojectId": "sub-supply",
+      "relPath": "proj-supply/sub-supply/data.json",
+      "mtimeMs": 1797178159534.781,
+      "projectTitle": "Προμήθεια εξοπλισμού Τ.Υ.",
+      "subprojectTitle": "Τοπογραφικός εξοπλισμός"
+    },
+    {
+      "projectId": "proj-water",
+      "subprojectId": "sub-tank",
+      "relPath": "proj-water/sub-tank/data.json",
+      "mtimeMs": 1797178159492.486,
+      "projectTitle": "Ύδρευση Παραλίας",
+      "subprojectTitle": "Δεξαμενή Άνω Κρήνης"
+    }
+  ]
+}

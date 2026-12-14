@@ -67,6 +67,8 @@ function setActiveDataDir(dir) {
 
 function writeDataDirPointer(dir) {
   if (isE2EProcess()) return;
+  // Εκκίνηση με ρητό φάκελο (επίδειξη): δεν αντικαθιστά τον φάκελο της κανονικής εφαρμογής.
+  if (String(process.env.DATA_DIR || '').trim()) return;
   const pointerPath = getBootstrapPointerPath();
   if (!pointerPath || !dir) return;
   try {

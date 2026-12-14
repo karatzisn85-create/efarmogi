@@ -1,0 +1,47 @@
+{
+  "prosklisiId": "psk-schools",
+  "title": "Πρόσκληση σχολείων",
+  "deadline": "2026-12-18",
+  "status": "Υπό Υποβολή",
+  "code": "PSK-100",
+  "axis": "Εκπαίδευση",
+  "fundingSource": "ΕΣΠΑ 2021-2027",
+  "budgetRange": "100.000 - 200.000",
+  "diavgeiaAda": "Ψ1234ΩΞΞ-ΑΑΑ",
+  "linkedProjects": [
+    {
+      "title": "Οδικό δίκτυο Αλκυονίδας",
+      "projectId": "proj-road"
+    }
+  ],
+  "linkedOrimanthiProposals": [
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "title": "Ανακατασκευή οδού Αλκυονίδας",
+      "projectCategory": "ΟΔΟΠΟΙΙΑ",
+      "status": "maturing",
+      "municipalUnit": "Δ.Ε. ΑΛΚΥΟΝΙΔΑΣ"
+    }
+  ],
+  "createdAt": "2024-06-01T08:00:00.000Z",
+  "updatedAt": "2024-06-01T08:00:00.000Z",
+  "fileGroups": [
+    {
+      "id": "fg-justif",
+      "title": "Δικαιολογητικά",
+      "files": [
+        {
+          "fileName": "βεβαίωση.pdf",
+          "originalName": "βεβαίωση.pdf"
+        }
+      ]
+    }
+  ],
+  "prosklisiFiles": [
+    {
+      "fileName": "πρόσκληση-όροι.pdf",
+      "originalName": "πρόσκληση-όροι.pdf",
+      "targetFolder": "main"
+    }
+  ]
+}

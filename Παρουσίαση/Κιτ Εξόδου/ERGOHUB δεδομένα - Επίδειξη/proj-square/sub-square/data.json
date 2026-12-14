@@ -1,0 +1,31 @@
+{
+  "projectId": "proj-square",
+  "subprojectId": "sub-square",
+  "projectTitle": "Ανάπλαση κέντρου Αλκυονίδας",
+  "subprojectTitle": "Πλατεία Ελευθερίας",
+  "kaCode": "10-0600.100",
+  "projectStatus": "ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ",
+  "projectType": "ΕΡΓΟ",
+  "implementationForm": "Μια Σύμβαση",
+  "fundingSource": "ΕΣΠΑ 2021_2027",
+  "fundingDetails": "0501. ΕΠ Ανταγωνιστικότητα",
+  "approvedAmount": "250.000,00",
+  "projectBudget": "250.000,00",
+  "contractAmount": "238.000,00",
+  "contractEndDate": "2026-12-27",
+  "supervisorEngineerIds": [
+    "user:elena"
+  ],
+  "supervisorChargeOutsideEngineers": false,
+  "supervisorChargeFreePrimary": "",
+  "supervisorChargeFreeParticipants": "",
+  "khmdhsContractSnapshot": {
+    "anadoxosName": "Κατασκευαστική Αλκυονίδας Α.Ε.",
+    "anadoxosVat": "099222222"
+  },
+  "fileGroups": [],
+  "contracts": [],
+  "egkriseisDialthesisPistosis": [],
+  "createdAt": "2024-05-01T08:00:00.000Z",
+  "updatedAt": "2024-05-01T08:00:00.000Z"
+}

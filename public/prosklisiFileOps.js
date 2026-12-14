@@ -839,6 +839,85 @@ function assignGroupToSubmission(prosklisiDir, groupId, submissionId) {
   return { ok: true, status: saved.status };
 }
 
+function renameSubmissionRecord(prosklisiDir, submissionId, title) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => renameSubmissionRecord(prosklisiDir, submissionId, title));
+  }
+  const loaded = readProsklisiData(prosklisiDir);
+  if (!loaded.ok) return loaded;
+  const editable = submissionsCore.submissionEditability(
+    loaded.data.submissions,
+    loaded.data.linkedOrimanthiProposals,
+    submissionId
+  );
+  if (!editable.ok) return editable;
+  const result = submissionsCore.renameSubmission(loaded.data.submissions, submissionId, title);
+  if (!result.ok) return result;
+  const saved = rememberSubmissionChange(prosklisiDir, {
+    submissions: result.submissions,
+    idRemap: result.idRemap,
+  });
+  if (!saved.ok) return saved;
+  return {
+    ok: true,
+    submission: result.submission,
+    previousTitle: result.previousTitle,
+    status: saved.status,
+  };
+}
+
+function eraseOwnedSubmissionFiles(prosklisiDir, originalGroups, plan) {
+  const { mainFilesDir, attachmentsDir } = dirsOf(prosklisiDir);
+  (plan.removedFileNames || []).forEach((name) => {
+    unlinkStoredFile(prosklisiDir, { fileName: name });
+  });
+  (plan.removedGroupIds || []).forEach((groupId) => {
+    const titles = groupsCore.titlesPathForGroup(originalGroups, groupId);
+    const folder = findGroupFolder(mainFilesDir, attachmentsDir, titles);
+    if (!folder) return;
+    if (folderOwnedByGroup(prosklisiDir, plan.fileGroups, folder)) return;
+    if (!folderContainsFile(folder)) removeFolderTree(folder, mainFilesDir);
+  });
+}
+
+function removeSubmissionRecord(prosklisiDir, submissionId, keepFiles) {
+  if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
+    return withProsklisiWriteLock(prosklisiDir, () => removeSubmissionRecord(prosklisiDir, submissionId, keepFiles));
+  }
+  const loaded = readProsklisiData(prosklisiDir);
+  if (!loaded.ok) return loaded;
+  const editable = submissionsCore.submissionEditability(
+    loaded.data.submissions,
+    loaded.data.linkedOrimanthiProposals,
+    submissionId
+  );
+  if (!editable.ok) return editable;
+  const retain = keepFiles !== false;
+  const plan = submissionsCore.releaseSubmission(
+    loaded.data.submissions,
+    loaded.data.fileGroups,
+    loaded.data.prosklisiFiles,
+    submissionId,
+    { keepFiles: retain }
+  );
+  if (!plan.ok) return plan;
+  if (!retain) eraseOwnedSubmissionFiles(prosklisiDir, loaded.data.fileGroups, plan);
+  const saved = rememberSubmissionChange(prosklisiDir, {
+    submissions: plan.submissions,
+    fileGroups: plan.fileGroups,
+    prosklisiFiles: plan.looseFiles,
+    idRemap: plan.idRemap,
+  });
+  if (!saved.ok) return saved;
+  return {
+    ok: true,
+    submission: plan.submission,
+    keptFiles: retain,
+    removedFileCount: (plan.removedFileNames || []).length,
+    status: saved.status,
+  };
+}
+
 function placeLooseFileOnShelf(prosklisiDir, fileName, shelf) {
   if (!heldWriteLocks.has(prosklisiWriteLockPath(prosklisiDir))) {
     return withProsklisiWriteLock(prosklisiDir, () => placeLooseFileOnShelf(prosklisiDir, fileName, shelf));
@@ -958,6 +1037,8 @@ module.exports = {
   materializeFormGroups,
   ensureSubmissionRecord,
   setSubmissionDeclared,
+  renameSubmissionRecord,
+  removeSubmissionRecord,
   assignGroupToSubmission,
   placeLooseFileOnShelf,
   listForUi,

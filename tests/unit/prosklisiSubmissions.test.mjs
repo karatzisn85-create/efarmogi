@@ -177,3 +177,102 @@ test('φάκελος πράξης και φάκελος πρόσκλησης δ�
   const mixed = shelf.sharedOwner(loose, groups, ['α.pdf', 'β.pdf']);
   assert.equal(mixed.ok, false);
 });
+
+test('δεμένη ωρίμανση δεν αλλάζει από τα αρχεία· η ελεύθερη πράξη μετονομάζεται και φεύγει', () => {
+  const linked = [{ id: 'p1', title: 'Κτίριο' }];
+  const submissions = [
+    { id: 's1', title: 'Χειροκίνητη', orimanthiProposalId: '', submitted: false },
+    { id: 's2', title: 'Ξέμεινε', orimanthiProposalId: 'p9', submitted: true, submittedOn: '2026-01-02' },
+    { id: 's3', title: 'παλιός', orimanthiProposalId: 'p1', submitted: false },
+  ];
+  const view = shelf.buildShelf({
+    linkedProposals: linked,
+    submissions,
+    fileGroups: [],
+    looseFiles: [],
+    linkedFiles: [],
+  });
+  const byTitle = {};
+  view.cards.forEach((card) => { byTitle[card.title] = card; });
+  assert.equal(byTitle['Κτίριο'].boundToOrimanthi, true);
+  assert.equal(byTitle['Χειροκίνητη'].boundToOrimanthi, false);
+  assert.equal(byTitle['Ξέμεινε'].boundToOrimanthi, false);
+  assert.equal(shelf.submissionEditability(submissions, linked, 's3').ok, false);
+  assert.equal(shelf.submissionEditability(submissions, linked, 's1').ok, true);
+  assert.equal(shelf.submissionEditability(submissions, linked, 's2').ok, true);
+  assert.equal(shelf.renameSubmission(submissions, 's1', '   ').ok, false);
+
+  const renamed = shelf.renameSubmission(submissions, 's1', '  Νέος τίτλος  ');
+  assert.equal(renamed.submission.title, 'Νέος τίτλος');
+  assert.equal(renamed.previousTitle, 'Χειροκίνητη');
+  assert.equal(submissions[0].title, 'Χειροκίνητη');
+
+  const groups = [{
+    id: 'g1',
+    title: 'Τεύχη',
+    submissionId: 's1',
+    files: [{ fileName: 'α.pdf' }],
+    subgroups: [],
+  }];
+  const loose = [{ fileName: 'β.pdf', shelf: 's1' }, { fileName: 'όροι.pdf' }];
+  const kept = shelf.releaseSubmission(renamed.submissions, groups, loose, 's1', { keepFiles: true });
+  assert.equal(kept.submissions.some((item) => item.id === 's1'), false);
+  assert.equal(kept.fileGroups[0].submissionId, undefined);
+  assert.equal(kept.fileGroups[0].title, 'Τεύχη');
+  assert.equal(kept.looseFiles[0].shelf, undefined);
+  assert.equal(kept.looseFiles[1].fileName, 'όροι.pdf');
+  assert.equal(groups[0].submissionId, 's1');
+  assert.equal(loose[0].shelf, 's1');
+
+  const dropped = shelf.releaseSubmission(renamed.submissions, groups, loose, 's1', { keepFiles: false });
+  assert.equal(dropped.fileGroups.length, 0);
+  assert.deepEqual(dropped.removedGroupIds, ['g1']);
+  assert.deepEqual(dropped.removedFileNames, ['α.pdf', 'β.pdf']);
+  assert.equal(dropped.looseFiles.length, 1);
+
+  const merged = shelf.releaseSubmission(
+    [
+      { id: 'a', orimanthiProposalId: 'p9', title: '', submitted: false },
+      { id: 'b', orimanthiProposalId: 'p9', title: 'Ξέμεινε', submitted: false },
+    ],
+    [{ id: 'g', title: 'Τ', submissionId: 'b', files: [{ fileName: 'γ.pdf' }], subgroups: [] }],
+    [],
+    'b',
+    { keepFiles: true }
+  );
+  assert.equal(merged.submissions.length, 0);
+  assert.equal(merged.fileGroups[0].submissionId, undefined);
+  assert.equal(merged.fileGroups[0].files[0].fileName, 'γ.pdf');
+});
+
+test('όταν φεύγει η ωρίμανση, η πράξη κρατά το όνομα που έβλεπε ο χρήστης', () => {
+  const stored = [
+    { id: 's-old', orimanthiProposalId: 'p1', title: 'Παλιός τίτλος', submitted: true, submittedOn: '2026-01-02' },
+    { id: 's-stay', orimanthiProposalId: 'p2', title: 'Πλατεία', submitted: false },
+    { id: 's-free', title: 'Δική μου', orimanthiProposalId: '', submitted: false },
+  ];
+  const frozen = shelf.freezeDepartingActTitles(
+    stored,
+    [
+      { id: 'p1', title: 'Νέος τίτλος πλατείας' },
+      { id: 'p2', title: 'Πλατεία' },
+    ],
+    [{ id: 'p2', title: 'Πλατεία' }]
+  );
+  assert.equal(frozen.submissions.find((item) => item.id === 's-old').title, 'Νέος τίτλος πλατείας');
+  assert.equal(frozen.submissions.find((item) => item.id === 's-old').submitted, true);
+  assert.equal(frozen.submissions.find((item) => item.id === 's-stay').title, 'Πλατεία');
+  assert.equal(frozen.submissions.find((item) => item.id === 's-free').title, 'Δική μου');
+  assert.equal(stored[0].title, 'Παλιός τίτλος');
+
+  const view = shelf.buildShelf({
+    linkedProposals: [{ id: 'p2', title: 'Πλατεία' }],
+    submissions: frozen.submissions,
+    fileGroups: [],
+    looseFiles: [],
+    linkedFiles: [],
+  });
+  assert.equal(view.cards.find((card) => card.submissionId === 's-old').title, 'Νέος τίτλος πλατείας');
+  assert.equal(view.cards.find((card) => card.submissionId === 's-old').boundToOrimanthi, false);
+  assert.equal(view.cards.find((card) => card.submissionId === 's-stay').boundToOrimanthi, true);
+});

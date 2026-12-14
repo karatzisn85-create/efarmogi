@@ -1,0 +1,55 @@
+{
+  "projects": {
+    "egk-bridge-a": {
+      "title": "Έγκριση γέφυρας Α",
+      "modifications": [],
+      "subprojects": {
+        "row-a": {
+          "title": "Γέφυρα Κάτω Κάμπου",
+          "number": "1",
+          "pdfs": [
+            "a.pdf"
+          ]
+        }
+      }
+    },
+    "egk-bridge-b": {
+      "title": "Έγκριση γέφυρας Β",
+      "modifications": [],
+      "subprojects": {
+        "row-b": {
+          "title": "Γέφυρα Κάτω Κάμπου",
+          "number": "1",
+          "pdfs": [
+            "b.pdf"
+          ]
+        }
+      }
+    },
+    "egk-shared": {
+      "title": "Έγκριση κοινό αρχείο",
+      "modifications": [],
+      "subprojects": {
+        "keep": {
+          "title": "Υποέργο που κρατά το αρχείο",
+          "number": "1",
+          "pdfs": [
+            "koino.pdf",
+            "mono.pdf"
+          ]
+        },
+        "drop": {
+          "title": "Υποέργο διπλής ένδειξης",
+          "number": "ΝΕΟ 1",
+          "pdfs": [
+            "koino.pdf"
+          ]
+        }
+      }
+    }
+  },
+  "metadata": {
+    "totalProjects": 3,
+    "totalSubprojects": 4
+  }
+}

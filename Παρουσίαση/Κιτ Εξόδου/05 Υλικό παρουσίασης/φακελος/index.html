@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <title>ERGOHUB — Φάκελος προϊόντος</title>
+  <style>
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("fonts/sans-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("fonts/sans-400-el.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("fonts/sans-500.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("fonts/sans-500-el.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("fonts/sans-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("fonts/sans-600-el.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-400.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-400-el.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-500.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-500-el.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-600.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-600-el.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+      font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-400i.woff2") format("woff2");
+      font-weight: 400;
+      font-style: italic;
+      font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("fonts/serif-400i-el.woff2") format("woff2");
+      font-weight: 400;
+      font-style: italic;
+      font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+
+    :root {
+      --ink: #1b1730;
+      --indigo: #312e81;
+      --accent: #4338ca;
+      --body: #243044;
+      --muted: #5c6578;
+      --line: #e4e2ee;
+      --rail: #1e1b4b;
+      --soft: #f4f3f9;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Source Sans 3", "Segoe UI", sans-serif;
+      color: var(--body);
+      background: #eceaf3;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @page { size: A4; margin: 0; }
+
+    .page {
+      position: relative;
+      width: 210mm;
+      height: 297mm;
+      overflow: hidden;
+      background: #fff;
+      page-break-after: always;
+      break-after: page;
+    }
+    .page:last-child { page-break-after: auto; break-after: auto; }
+
+    .rail {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 12mm;
+      background: var(--rail);
+    }
+    .spine {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 12mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .spine span {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 8pt;
+      font-weight: 500;
+      letter-spacing: 0.32em;
+    }
+
+    .sheet {
+      height: 100%;
+      padding: 14mm 17mm 11mm 24mm;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .run {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 2.4mm;
+      border-bottom: 0.4pt solid var(--line);
+      margin-bottom: 9mm;
+      font-size: 8pt;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #6d6894;
+    }
+    .run b { font-weight: 600; color: var(--indigo); letter-spacing: 0.16em; }
+
+    h2 {
+      margin: 0;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 22.5pt;
+      line-height: 1.12;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+    .no {
+      margin: 0 0 1.6mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-size: 11pt;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+    }
+    .rule {
+      width: 22mm;
+      height: 1.6pt;
+      background: var(--indigo);
+      margin: 3.2mm 0 4.2mm;
+    }
+    .lead {
+      margin: 0 0 5.2mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: italic;
+      font-weight: 400;
+      font-size: 12.5pt;
+      line-height: 1.38;
+      color: #322c52;
+    }
+    p { margin: 0 0 3.4mm; font-size: 10.6pt; line-height: 1.55; }
+    p:last-child { margin-bottom: 0; }
+    .content { flex: 1; }
+
+    .foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-top: 6mm;
+      padding-top: 2.6mm;
+      border-top: 0.4pt solid var(--line);
+      font-size: 8pt;
+      letter-spacing: 0.08em;
+      color: #7a7694;
+    }
+    .foot em {
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: normal;
+      font-weight: 600;
+      font-size: 10.5pt;
+      letter-spacing: 0.04em;
+      color: var(--indigo);
+    }
+
+    /* Cover */
+    .cover .sheet { padding-top: 20mm; padding-bottom: 16mm; }
+    .mark { width: 16mm; height: 16mm; display: block; }
+    .kicker {
+      margin: 8mm 0 0;
+      font-size: 8.5pt;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .cover h1 {
+      margin: 3mm 0 0;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 42pt;
+      line-height: 0.95;
+      letter-spacing: 0.035em;
+      color: var(--ink);
+    }
+    .cover-sub {
+      margin: 5mm 0 0;
+      max-width: 148mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 500;
+      font-size: 14.5pt;
+      line-height: 1.32;
+      color: var(--indigo);
+    }
+    .cover .rule { margin-top: 7mm; margin-bottom: 6mm; width: 28mm; }
+    .cover-lead {
+      margin: 0;
+      max-width: 154mm;
+      font-size: 11.2pt;
+      line-height: 1.58;
+      color: #334155;
+    }
+    .toc { margin-top: 12mm; }
+    .toc-label {
+      margin: 0 0 3.2mm;
+      font-size: 8pt;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #6d6894;
+    }
+    .toc-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 12mm;
+    }
+    .toc-grid div {
+      display: grid;
+      grid-template-columns: 8mm 1fr;
+      gap: 2mm;
+      align-items: baseline;
+      padding: 1.7mm 0;
+      border-bottom: 0.35pt solid var(--line);
+      font-size: 10pt;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+    .toc-grid em {
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: normal;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .cover-bottom { margin-top: auto; padding-top: 8mm; }
+    .facts {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6mm;
+      padding-top: 4.5mm;
+      border-top: 0.6pt solid var(--indigo);
+    }
+    .facts b {
+      display: block;
+      margin-bottom: 1.3mm;
+      font-size: 8.4pt;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .facts span {
+      display: block;
+      font-size: 9.4pt;
+      line-height: 1.4;
+      color: var(--body);
+    }
+    .cover-meta {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 7mm;
+      font-size: 9pt;
+      letter-spacing: 0.06em;
+      color: #6d6894;
+    }
+
+    .chain {
+      display: flex;
+      align-items: center;
+      flex-wrap: nowrap;
+      gap: 2.6mm;
+      margin: 1mm 0 5mm;
+    }
+    .chain span {
+      font-size: 9.3pt;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--indigo);
+      white-space: nowrap;
+    }
+    .chain i {
+      flex: 1;
+      height: 0;
+      border-top: 0.7pt solid #d5d2e4;
+      min-width: 4mm;
+    }
+
+    .steps { list-style: none; margin: 1mm 0 0; padding: 0; }
+    .steps li {
+      display: grid;
+      grid-template-columns: 12mm 1fr;
+      column-gap: 3.5mm;
+      position: relative;
+      padding-bottom: 3.6mm;
+    }
+    .steps li::before {
+      content: "";
+      position: absolute;
+      left: 4.3mm;
+      top: 5.5mm;
+      bottom: 0;
+      width: 0.6pt;
+      background: #ddd9ec;
+    }
+    .steps li:last-child { padding-bottom: 0; }
+    .steps li:last-child::before { display: none; }
+    .steps .n {
+      font-family: "Source Serif 4", Palatino, serif;
+      font-size: 12pt;
+      font-weight: 600;
+      color: var(--accent);
+      line-height: 1.2;
+    }
+    .steps strong {
+      display: block;
+      font-size: 11pt;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 0.6mm;
+    }
+    .steps p { margin: 0; font-size: 10.1pt; line-height: 1.42; color: #334155; }
+
+    h3 {
+      margin: 4.2mm 0 1.6mm;
+      font-family: "Source Sans 3", "Segoe UI", sans-serif;
+      font-size: 8.6pt;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    h3:first-child { margin-top: 0; }
+
+    .note {
+      margin-top: 5mm;
+      padding: 3.2mm 0 0 4mm;
+      border-left: 1.6pt solid var(--indigo);
+      font-size: 10pt;
+      line-height: 1.48;
+      color: #3b3654;
+    }
+
+    .index {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.6mm 8mm;
+      margin: 1mm 0 4.5mm;
+      padding: 0;
+      list-style: none;
+    }
+    .index li {
+      font-size: 10.2pt;
+      line-height: 1.35;
+      color: var(--ink);
+      padding-left: 3.2mm;
+      border-left: 1.5pt solid #c9c6e4;
+    }
+
+    .mods { margin-top: 1mm; }
+    .mod {
+      display: grid;
+      grid-template-columns: 54mm 1fr;
+      gap: 5mm;
+      padding: 2.85mm 0;
+      border-top: 0.4pt solid var(--line);
+    }
+    .mod strong {
+      font-size: 10.5pt;
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+    .mod p { margin: 0; font-size: 10pt; line-height: 1.42; color: #334155; }
+
+    .spec { padding: 3.15mm 0 2.6mm; border-top: 0.45pt solid var(--line); }
+    .spec h3 { margin: 0 0 1.3mm; }
+    .spec p { margin: 0; font-size: 10.35pt; line-height: 1.48; }
+    table.roles {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 2mm;
+    }
+    table.roles td {
+      padding: 1.45mm 0;
+      border-bottom: 0.35pt solid var(--line);
+      vertical-align: baseline;
+      font-size: 10pt;
+      line-height: 1.35;
+    }
+    table.roles td:first-child {
+      width: 40mm;
+      padding-right: 4mm;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .tags {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 2.2mm 5mm;
+      list-style: none;
+      margin: 0 0 4.5mm;
+      padding: 3mm 0 0.5mm;
+      border-top: 0.4pt solid var(--line);
+    }
+    .tags li {
+      font-size: 9.2pt;
+      line-height: 1.32;
+      color: var(--indigo);
+      padding-left: 2.8mm;
+      border-left: 1.5pt solid #c7d2fe;
+    }
+
+    .outs {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 5mm;
+      margin-top: 2mm;
+      padding-top: 3.5mm;
+      border-top: 0.6pt solid var(--indigo);
+    }
+    .outs b {
+      display: block;
+      margin-bottom: 1mm;
+      font-size: 10.2pt;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .outs span {
+      display: block;
+      font-size: 9.3pt;
+      line-height: 1.4;
+      color: #334155;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: 48mm 1fr;
+      gap: 6mm;
+      margin: 1mm 0 4mm;
+      padding: 3.2mm 0;
+      border-top: 0.4pt solid var(--line);
+      border-bottom: 0.4pt solid var(--line);
+    }
+    .split h3 { margin: 0 0 1.6mm; }
+    .split p { margin: 0; font-size: 10pt; line-height: 1.45; }
+
+    .family { margin-top: 1mm; }
+    .fam {
+      padding: 3.3mm 0 3.3mm 4mm;
+      border-top: 0.45pt solid var(--line);
+      border-left: 1.6pt solid #ddd9ec;
+    }
+    .fam.here { border-left-color: var(--indigo); background: linear-gradient(90deg, #f6f5fb 0%, #fff 42%); }
+    .fam .who {
+      display: flex;
+      align-items: baseline;
+      gap: 3mm;
+      margin-bottom: 1mm;
+    }
+    .fam strong {
+      font-family: "Source Serif 4", Palatino, serif;
+      font-size: 13pt;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .pill {
+      font-size: 7.6pt;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .fam p { margin: 0; font-size: 10.3pt; line-height: 1.45; }
+    .close {
+      margin-top: auto;
+      padding-top: 5mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: italic;
+      font-size: 11.5pt;
+      line-height: 1.45;
+      color: #322c52;
+    }
+
+    ul.points, ol.caps {
+      list-style: none;
+      margin: 0 0 1.2mm;
+      padding: 0;
+    }
+    ul.points li, ol.caps li {
+      padding: 1.45mm 0;
+      border-bottom: 0.35pt solid #eeedf4;
+      font-size: 10.25pt;
+      line-height: 1.38;
+      color: #243044;
+    }
+    ul.points li {
+      position: relative;
+      padding-left: 5.2mm;
+    }
+    ul.points li::before {
+      content: "";
+      position: absolute;
+      left: 0.3mm;
+      top: 2.55mm;
+      width: 1.8mm;
+      height: 1.8mm;
+      border-radius: 50%;
+      background: #4338ca;
+    }
+    ol.caps { counter-reset: cap; }
+    ol.caps li {
+      display: grid;
+      grid-template-columns: 9mm 1fr;
+      column-gap: 1.5mm;
+      align-items: baseline;
+    }
+    ol.caps li::before {
+      counter-increment: cap;
+      content: counter(cap, decimal-leading-zero);
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 11pt;
+      color: var(--accent);
+    }
+    ul.points strong, ol.caps strong {
+      font-weight: 600;
+      color: var(--ink);
+    }
+    ul.points li.loud {
+      margin: 0.8mm 0;
+      padding-top: 2.1mm;
+      padding-bottom: 2.1mm;
+      padding-right: 2.5mm;
+      background: #eef0fb;
+      border-bottom-color: transparent;
+    }
+    ul.points li.loud::before {
+      top: 3.1mm;
+      width: 2.1mm;
+      height: 2.1mm;
+      background: #312e81;
+    }
+    ul.points.cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 8mm;
+    }
+    .mod em {
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: normal;
+      font-weight: 600;
+      color: var(--accent);
+      margin-right: 1.6mm;
+    }
+
+    @media print {
+      body { background: #fff; }
+      .page { margin: 0; }
+    }
+    @media screen {
+      .page { margin: 10mm auto; box-shadow: 0 10px 36px rgba(30, 27, 75, 0.12); }
+    }
+  </style>
+</head>
+<body>
+
+  <section class="page cover">
+    <div class="rail"></div>
+    <div class="spine"><span>ΔΗΜΟΔΟΜΗ</span></div>
+    <div class="sheet">
+      <img class="mark" src="logo.svg" alt="" />
+      <p class="kicker">Εφαρμογή της Δημοδομής</p>
+      <h1>ERGOHUB</h1>
+      <p class="cover-sub">Διαχείριση έργων, προμηθειών, υπηρεσιών και μελετών για την τεχνική υπηρεσία δήμου.</p>
+      <div class="rule"></div>
+      <p class="cover-lead">Η τεχνική υπηρεσία παρακολουθεί εδώ το σύνολο των πράξεών της, από την ωρίμανση και τη χρηματοδότηση ως τη σύμβαση, την εκτέλεση, την πληρωμή και τον απολογισμό της δημοτικής περιόδου. Τα επίσημα στοιχεία έρχονται από το ΚΗΜΔΗΣ και τη Διαύγεια. Τα δεδομένα μένουν σε φάκελο του ίδιου του δήμου.</p>
+      <nav class="toc" aria-label="Περιεχόμενα">
+        <p class="toc-label">Περιεχόμενα</p>
+        <div class="toc-grid">
+          <div><em>01</em><span>Η πλατφόρμα</span></div>
+          <div><em>06</em><span>Απολογισμός τεχνικού έργου</span></div>
+          <div><em>02</em><span>Η πορεία μιας πράξης</span></div>
+          <div><em>07</em><span>Οι ενότητες της υπηρεσίας</span></div>
+          <div><em>03</em><span>ΚΗΜΔΗΣ και Διαύγεια</span></div>
+          <div><em>08</em><span>Δεδομένα, πρόσβαση, συνέχεια</span></div>
+          <div><em>04</em><span>Προθεσμίες και συμμόρφωση</span></div>
+          <div><em>09</em><span>Πύλη διαφάνειας</span></div>
+          <div><em>05</em><span>Εικόνα για τη διοίκηση</span></div>
+          <div><em>10</em><span>Η οικογένεια Δημοδομή</span></div>
+        </div>
+      </nav>
+      <div class="cover-bottom">
+        <div class="facts">
+          <div>
+            <b>Τόπος δεδομένων</b>
+            <span>Τα έργα μένουν σε κοινό φάκελο, στο δίκτυο του δήμου, όχι σε ξένο cloud.</span>
+          </div>
+          <div>
+            <b>Επίσημες πηγές</b>
+            <span>Τα στοιχεία έρχονται από το ΚΗΜΔΗΣ και τη Διαύγεια. Όπου δεν συμφωνούν, αποφασίζει ο υπάλληλος.</span>
+          </div>
+          <div>
+            <b>Παραδοτέο περιόδου</b>
+            <span>Ο απολογισμός του τεχνικού έργου βγαίνει ως προβολή, ως έγγραφο και ως διαφάνειες.</span>
+          </div>
+        </div>
+        <div class="cover-meta">
+          <span>Φάκελος προϊόντος</span>
+          <span>Νοέμβριος 2026</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Η πλατφόρμα</b></header>
+      <div class="content">
+        <p class="no">01</p>
+        <h2>Η πλατφόρμα</h2>
+        <div class="rule"></div>
+        <p class="lead">Μία κάρτα για κάθε υπόθεση της τεχνικής υπηρεσίας.</p>
+        <h3>Τι καλύπτει</h3>
+        <ul class="points">
+          <li>Καλύπτει τα έργα, τις προμήθειες, τις υπηρεσίες και τις μελέτες της τεχνικής υπηρεσίας.</li>
+          <li>Όλα οργανώνονται με τον ίδιο τρόπο: ένα έργο μπορεί να έχει ένα ή περισσότερα υποέργα.</li>
+          <li>Όσοι έχουν δικαίωμα πρόσβασης βλέπουν την ίδια, ενημερωμένη εικόνα.</li>
+        </ul>
+        <h3>Τι συγκεντρώνει η κάρτα</h3>
+        <ul class="points">
+          <li>Τον τίτλο, το είδος, τους κωδικούς, τη μορφή υλοποίησης και τη χρηματοδότηση.</li>
+          <li>Την κατάσταση του υποέργου και τα αρχεία του, χωρισμένα σε ομάδες.</li>
+          <li>Τα σχόλια που γράφουν οι υπάλληλοι, στην ίδια κάρτα.</li>
+          <li>Τη σύνδεση με την πρόσκληση, την ένταξη, την έγκριση πίστωσης, τη μελέτη και το ΚΗΜΔΗΣ.</li>
+        </ul>
+        <h3>Φάσεις, με τη σειρά</h3>
+        <ol class="caps">
+          <li>Ωρίμανση, πριν ανοίξει η διαδικασία ανάθεσης.</li>
+          <li>Διαδικασία σύναψης της σύμβασης.</li>
+          <li>Εκτέλεση του έργου ή της σύμβασης.</li>
+          <li>Ολοκλήρωση της εκτέλεσης.</li>
+          <li>Αποπληρωμή.</li>
+          <li>Απένταξη: το υποέργο δεν σβήνεται και μένει μαζί με το ιστορικό του.</li>
+        </ol>
+        <h3>Αναζήτηση</h3>
+        <ul class="points">
+          <li>Η υπηρεσία βρίσκει ένα υποέργο με τον τίτλο, την κατάσταση, το είδος, την πηγή χρηματοδότησης ή τον υπεύθυνο μηχανικό.</li>
+        </ul>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>01</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Η πορεία</b></header>
+      <div class="content">
+        <p class="no">02</p>
+        <h2>Η πορεία μιας πράξης</h2>
+        <div class="rule"></div>
+        <p class="lead">Από την πρώτη ιδέα ως την πληρωμή, στην ίδια κάρτα.</p>
+        <ol class="steps">
+          <li>
+            <span class="n">01</span>
+            <div>
+              <strong>Ωρίμανση</strong>
+              <p>Καταγράφεται η πρόταση, οι μελέτες και οι αδειοδοτήσεις που χρειάζονται. Αν το έργο έχει περιβαλλοντικούς όρους, παρακολουθείται και η ημερομηνία ανανέωσής τους.</p>
+            </div>
+          </li>
+          <li>
+            <span class="n">02</span>
+            <div>
+              <strong>Χρηματοδότηση</strong>
+              <p>Καταγράφονται η πρόσκληση, η ένταξη και η έγκριση διάθεσης πίστωσης, μαζί με τις τροποποιήσεις τους. Καθεμία συνδέεται με το υποέργο στο οποίο αναφέρεται.</p>
+            </div>
+          </li>
+          <li>
+            <span class="n">03</span>
+            <div>
+              <strong>Ανάθεση</strong>
+              <p>Καταγράφονται το αίτημα, η δημοσίευση ή η απευθείας ανάθεση, ο ανάδοχος και η σύμβαση. Η ημερομηνία λήξης που ισχύει υπολογίζεται μαζί με τις τροποποιήσεις και τις παρατάσεις.</p>
+            </div>
+          </li>
+          <li>
+            <span class="n">04</span>
+            <div>
+              <strong>Εκτέλεση</strong>
+              <p>Όσο η σύμβαση εκτελείται, η επίβλεψη στο εργοτάξιο και οι αλλαγές της πορείας καταγράφονται στην ίδια κάρτα του υποέργου.</p>
+            </div>
+          </li>
+          <li>
+            <span class="n">05</span>
+            <div>
+              <strong>Πληρωμή</strong>
+              <p>Τα χρηματικά εντάλματα αθροίζονται, ώστε να φαίνεται πόσα έχουν πληρωθεί. Αν το ίδιο έργο πληρώνεται από περισσότερους φορείς, ελέγχεται μήπως το ίδιο ένταλμα έχει γραφτεί δύο φορές.</p>
+            </div>
+          </li>
+          <li>
+            <span class="n">06</span>
+            <div>
+              <strong>Απολογισμός</strong>
+              <p>Τα υποέργα που ολοκληρώθηκαν στη δημοτική περίοδο γίνονται παρουσίαση για τη διοίκηση. Ο τρόπος με τον οποίο στήνεται περιγράφεται στη σελίδα του απολογισμού.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>02</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Επίσημες πηγές</b></header>
+      <div class="content">
+        <p class="no">03</p>
+        <h2>ΚΗΜΔΗΣ και Διαύγεια</h2>
+        <div class="rule"></div>
+        <p class="lead">Τα στοιχεία έρχονται αυτόματα από τις επίσημες πηγές. Όπου δεν είναι σαφή, αποφασίζει ο υπάλληλος.</p>
+        <p>Με έναν κωδικό ΑΔΑΜ, η εφαρμογή φέρνει την αλυσίδα της σύμβασης, από το αίτημα ως την πληρωμή.</p>
+        <div class="chain">
+          <span>Αίτημα</span><i></i>
+          <span>Δημοσίευση</span><i></i>
+          <span>Ανάθεση</span><i></i>
+          <span>Σύμβαση</span><i></i>
+          <span>Πληρωμή</span>
+        </div>
+        <h3>Τι έρχεται μαζί</h3>
+        <ul class="points">
+          <li>Έρχονται επίσης οι αναλήψεις υποχρέωσης και οι καταληκτικές ημερομηνίες υποβολής προσφορών.</li>
+          <li>Έρχονται ο ανάδοχος, τα ποσά, οι τροποποιήσεις, οι παρατάσεις και οι ορθές επαναλήψεις της σύμβασης.</li>
+        </ul>
+        <h3>Τι ελέγχει η εφαρμογή</h3>
+        <ul class="points">
+          <li>Εντοπίζει συμβάσεις που τρέχουν παράλληλα, καθώς και συμπληρωματικές συμβάσεις.</li>
+          <li>Όταν το ποσό στο ΚΗΜΔΗΣ είναι χωρίς ΦΠΑ, υπολογίζει και το ποσό με ΦΠΑ.</li>
+          <li>Υπολογίζει τη λήξη που ισχύει σήμερα, μαζί με παρατάσεις που δεν υπάρχουν στο ΚΗΜΔΗΣ και τις καταχωρίζει η υπηρεσία, όπως μια παράταση με απόφαση δημάρχου.</li>
+          <li>Δείχνει τι είναι πλήρες, τι χρειάζεται προσοχή και τι λείπει, και εξηγεί τον λόγο.</li>
+          <li>Όταν τα στοιχεία δεν συμφωνούν, δεν τα αλλάζει μόνη της: ζητά τον υπάλληλο να επιβεβαιώσει. Η διόρθωση που θα κάνει μένει σημασμένη.</li>
+        </ul>
+        <h3>Διαύγεια</h3>
+        <ul class="points">
+          <li>Με τον αριθμό ανάρτησης έρχονται το θέμα, η ημερομηνία, ο φορέας, η υπηρεσία και ο τύπος της απόφασης.</li>
+          <li>Κατεβαίνει και το έγγραφο της απόφασης, για να φυλαχτεί στα αρχεία του υποέργου.</li>
+          <li>Χρησιμοποιείται κυρίως για αποφάσεις δαπάνης, για προσκλήσεις και για τις τροποποιήσεις τους.</li>
+        </ul>
+        <p class="note">Για να έρθουν τα στοιχεία από το ΚΗΜΔΗΣ και τη Διαύγεια χρειάζεται σύνδεση στο διαδίκτυο. Από τη στιγμή που έχουν έρθει, η καθημερινή εργασία γίνεται στον υπολογιστή της υπηρεσίας.</p>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>03</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Προθεσμίες</b></header>
+      <div class="content">
+        <p class="no">04</p>
+        <h2>Προθεσμίες και συμμόρφωση</h2>
+        <div class="rule"></div>
+        <p class="lead">Η προθεσμία φαίνεται πριν λήξει.</p>
+        <h3>Τι μπαίνει στο ημερολόγιο</h3>
+        <ul class="points">
+          <li>Η καταληκτική ημερομηνία υποβολής προσφορών.</li>
+          <li>Η ημερομηνία μέχρι την οποία ισχύει μια προσφορά.</li>
+          <li>Η ημερομηνία λήξης της σύμβασης.</li>
+          <li>Η ημερομηνία ανανέωσης των περιβαλλοντικών όρων.</li>
+          <li>Οι ημερομηνίες λήξης των εγγυητικών και του χρόνου εγγύησης.</li>
+          <li>Προθεσμίες που ορίζει επιπλέον η ίδια η υπηρεσία.</li>
+        </ul>
+        <h3>Πώς ειδοποιείται η υπηρεσία</h3>
+        <ul class="points">
+          <li>Στην αρχική οθόνη φαίνεται ποιες προθεσμίες πλησιάζουν, και πόσο επείγουν.</li>
+          <li class="loud"><strong>Αυτόματη αποστολή email.</strong> Η εφαρμογή τα στέλνει μόνη της, όσες ημέρες πριν από τη λήξη έχει ορίσει η διοίκηση.</li>
+          <li class="loud"><strong>Αυτόματη επανάληψη.</strong> Όταν η προθεσμία είναι πολύ κοντά, το email ξαναστέλνεται μόνο του, χωρίς να το ζητήσει κάποιος.</li>
+          <li>Κάθε μηχανικός βλέπει τις προθεσμίες μόνο των υποέργων που έχει στη χρέωσή του.</li>
+        </ul>
+        <h3>Απευθείας αναθέσεις</h3>
+        <ul class="points">
+          <li>Στις απευθείας αναθέσεις έργων και μελετών, επισημαίνει αν ο ίδιος ανάδοχος φαίνεται να παίρνει νέα ανάθεση πριν περάσουν δώδεκα μήνες.</li>
+          <li>Η επισήμανση φαίνεται στην κάρτα του υποέργου και στη συγκεντρωτική εικόνα της υπηρεσίας.</li>
+          <li>Η εφαρμογή δείχνει την πιθανή παράβαση. Το αν συντρέχει όντως το κρίνει ο υπάλληλος.</li>
+        </ul>
+        <h3>Μητρώο αναδόχων</h3>
+        <ul class="points">
+          <li>Για κάθε ανάδοχο τηρούνται οι συμβάσεις του, οι εγγυητικές όπως είναι γραμμένες στο έγγραφο της τράπεζας, η προσωρινή και η οριστική παραλαβή, και ο χρόνος εγγύησης.</li>
+          <li>Όταν μια εγγυητική ή ο χρόνος εγγύησης πλησιάζει σε λήξη, η ημερομηνία μπαίνει στο ίδιο ημερολόγιο.</li>
+        </ul>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>04</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Εικόνα διοίκησης</b></header>
+      <div class="content">
+        <p class="no">05</p>
+        <h2>Εικόνα για τη διοίκηση</h2>
+        <div class="rule"></div>
+        <p class="lead">Η διοίκηση βλέπει συγκεντρωμένη εικόνα της υπηρεσίας.</p>
+        <h3>Τι δείχνει η εικόνα</h3>
+        <ul class="points">
+          <li>Πόσα υποέργα βρίσκονται σε κάθε κατάσταση, είδος, πηγή χρηματοδότησης και διαδικασία ανάθεσης.</li>
+          <li>Σε ποιο σημείο του ΚΗΜΔΗΣ βρίσκεται κάθε υπόθεση, και πού έχει σταματήσει, για παράδειγμα ανάθεση χωρίς σύμβαση ή σύμβαση χωρίς πληρωμή.</li>
+          <li>Σύγκριση ανάμεσα στο εγκεκριμένο ποσό, στο αίτημα, στη σύμβαση και στις πληρωμές που έχουν γίνει.</li>
+          <li>Πατώντας ένα στοιχείο της εικόνας, ανοίγει η λίστα των υποέργων που το απαρτίζουν.</li>
+        </ul>
+        <h3>Έγγραφα που βγαίνουν</h3>
+        <ul class="points">
+          <li>Αναφορά χαρτοφυλακίου, με τη συνολική εικόνα των υποέργων.</li>
+          <li>Αναφορά για τα έργα που βρίσκονται σε καθυστέρηση.</li>
+          <li>Οικονομική εικόνα ποσών και πληρωμών.</li>
+          <li>Πλήρης αναφορά ενός υποέργου, με την ένταξη, την πρόσκληση, την έγκριση, τη μελέτη και το ΚΗΜΔΗΣ.</li>
+          <li>Το τεχνικό πρόγραμμα του δήμου.</li>
+          <li>Τα έγγραφα αποθηκεύονται σε PDF και, όπου προβλέπεται, σε υπολογιστικό φύλλο, για συμβούλιο, εποπτεία και έλεγχο.</li>
+        </ul>
+        <h3>Χώροι συνεργασίας</h3>
+        <ul class="points">
+          <li>Ένας υπάλληλος ανοίγει χώρο για ένα συγκεκριμένο θέμα και καλεί τους συναδέλφους που χρειάζονται.</li>
+          <li>Μέσα στον χώρο συνεννοούνται, ανταλλάσσουν αρχεία και φακέλους, και μένει το ιστορικό της δουλειάς.</li>
+          <li>Η δουλειά έχει κατάσταση: εκκρεμεί, βρίσκεται σε εξέλιξη ή έχει ολοκληρωθεί.</li>
+          <li class="loud"><strong>Αυτόματη ειδοποίηση.</strong> Σε κάθε νέα ενέργεια, οι συμμετέχοντες ενημερώνονται μόνοι τους, μέσα στην εφαρμογή και με email.</li>
+        </ul>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>05</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Απολογισμός</b></header>
+      <div class="content">
+        <p class="no">06</p>
+        <h2>Απολογισμός τεχνικού έργου</h2>
+        <div class="rule"></div>
+        <p class="lead">Ο απολογισμός της περιόδου στήνεται από τα έργα που έχουν ήδη ολοκληρωθεί.</p>
+        <h3>Πώς ετοιμάζεται</h3>
+        <ol class="caps">
+          <li>Η υπηρεσία ορίζει για ποια δημοτική περίοδο θέλει τον απολογισμό.</li>
+          <li>Τα υποέργα που ολοκληρώθηκαν μέσα στην περίοδο μπαίνουν ως κάρτες.</li>
+          <li>Ο τίτλος, τα ποσά και τα στοιχεία έρχονται από την κάρτα που τηρεί ήδη η υπηρεσία. Δεν ξαναγράφονται από την αρχή.</li>
+          <li>Αν για την παρουσίαση λείπει ένα ποσό ή μια φράση, συμπληρώνεται μόνο στον απολογισμό και δεν αλλάζει την κάρτα του υποέργου.</li>
+        </ol>
+        <h3>Κατηγορίες στις οποίες μπαίνουν οι κάρτες</h3>
+        <ul class="tags">
+          <li>Οδοποιία και οδικό δίκτυο</li>
+          <li>Κυκλοφορία και κινητικότητα</li>
+          <li>Αναπλάσεις και δημόσιος χώρος</li>
+          <li>Ύδρευση και άρδευση</li>
+          <li>Αποχέτευση και λύματα</li>
+          <li>Καθαριότητα και απορρίμματα</li>
+          <li>Περιβάλλον και πράσινο</li>
+          <li>Κτίρια, σχολεία, αθλητισμός</li>
+          <li>Μελέτες και λοιπά τεχνικά</li>
+        </ul>
+        <h3>Τι έχει κάθε κάρτα</h3>
+        <ul class="points">
+          <li>Κάθε κάρτα έχει τίτλο, ένα σύντομο κείμενο και το ποσό που πρέπει να φανεί.</li>
+          <li>Μπορεί να δείχνει φωτογραφίες πριν από το έργο, κατά την εκτέλεση και μετά την ολοκλήρωση.</li>
+          <li>Μπορεί να δείχνει το έργο σε χάρτη: ένα σημείο, μια διαδρομή ή πολλά σημεία.</li>
+          <li>Μπορεί να έχει πίνακα με τα αποτελέσματα ή να μείνει μόνο με κείμενο, ανάλογα με το έργο.</li>
+          <li>Τα χρώματα και το εξώφυλλο ορίζονται μία φορά και μένουν τα ίδια στην προβολή, στο έγγραφο και στις διαφάνειες.</li>
+        </ul>
+        <div class="outs">
+          <div>
+            <b>Προβολή</b>
+            <span>Προβάλλεται μέσα στην εφαρμογή, διαφάνεια προς διαφάνεια, για παρουσίαση στην αίθουσα.</span>
+          </div>
+          <div>
+            <b>Έγγραφο</b>
+            <span>Το ίδιο περιεχόμενο αποθηκεύεται ως έγγραφο, για το αρχείο και για να μοιραστεί.</span>
+          </div>
+          <div>
+            <b>Διαφάνειες</b>
+            <span>Αποθηκεύεται και ως αρχείο διαφανειών, για τη διοίκηση και το δημοτικό συμβούλιο.</span>
+          </div>
+        </div>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>06</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Ενότητες</b></header>
+      <div class="content">
+        <p class="no">07</p>
+        <h2>Οι ενότητες της υπηρεσίας</h2>
+        <div class="rule"></div>
+        <p class="lead">Οι διαδικασίες πριν από τη σύμβαση, και όσες την ακολουθούν, έχουν η καθεμία τη δική της ενότητα.</p>
+        <div class="mods">
+          <div class="mod">
+            <strong><em>01</em>Ωρίμανση έργων</strong>
+            <p>Προτάσεις πριν από τη σύμβαση, με εκκρεμότητες ανά είδος έργου, μελέτες, αδειοδοτήσεις και υπενθύμιση για την ανανέωση των περιβαλλοντικών όρων.</p>
+          </div>
+          <div class="mod">
+            <strong><em>02</em>Προσκλήσεις</strong>
+            <p>Προσκλήσεις χρηματοδότησης, έγγραφα και τροποποιήσεις, και τα έργα που ο δήμος μπορεί να υποβάλει με βάση καθεμία.</p>
+          </div>
+          <div class="mod">
+            <strong><em>03</em>Εντάξεις</strong>
+            <p>Το έγγραφο ένταξης συνδέεται με την πρόσκληση και με τα υποέργα. Η απόφαση που αντλείται από τη Διαύγεια φυλάσσεται ως έγγραφο της ένταξης και δεν μετράει, από μόνη της, ως αποδοχή της χρηματοδότησης.</p>
+          </div>
+          <div class="mod">
+            <strong><em>04</em>Εγκρίσεις πίστωσης</strong>
+            <p>Εγκρίσεις διάθεσης πίστωσης και οι τροποποιήσεις τους, δεμένες με το υποέργο στο οποίο αφορούν.</p>
+          </div>
+          <div class="mod">
+            <strong><em>05</em>Μητρώο μελετών</strong>
+            <p>Οι μελέτες του δήμου, ο υπεύθυνος μηχανικός, τα αρχεία και η σύνδεση με τα αντίστοιχα υποέργα.</p>
+          </div>
+          <div class="mod">
+            <strong><em>06</em>Μητρώο αναδόχων</strong>
+            <p>Καρτέλα αναδόχου, συμβάσεις, εγγυητικές, παραλαβές και χρόνος εγγύησης, σε δεσμό με το ημερολόγιο προθεσμιών.</p>
+          </div>
+          <div class="mod">
+            <strong><em>07</em>Ημερολόγιο εργοταξίου</strong>
+            <p>Η επίσκεψη της ημέρας: τι είδε ο μηχανικός, αν η πρόοδος είναι κανονική, εντολή προς τον ανάδοχο και φωτογραφίες. Από την κάρτα και από λίστα της υπηρεσίας.</p>
+          </div>
+          <div class="mod">
+            <strong><em>08</em>Επιχειρησιακό πρόγραμμα</strong>
+            <p>Άξονες, μέτρα και δράσεις, με προϋπολογισμό και με σύνδεση στα υποέργα που τα υλοποιούν.</p>
+          </div>
+        </div>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>07</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Λειτουργία</b></header>
+      <div class="content">
+        <p class="no">08</p>
+        <h2>Δεδομένα, πρόσβαση, συνέχεια</h2>
+        <div class="rule"></div>
+        <p class="lead">Τα δεδομένα μένουν στον δήμο. Η πρόσβαση έχει όνομα και ρόλο.</p>
+        <div class="spec">
+          <h3>Πού μένουν τα δεδομένα</h3>
+          <ul class="points">
+            <li>Το πρόγραμμα εγκαθίσταται σε κάθε υπολογιστή της υπηρεσίας.</li>
+            <li>Στην πρώτη εκκίνηση, ένας οδηγός ζητά τον φάκελο των δεδομένων, τα στοιχεία του δήμου και τον λογαριασμό του υπερδιαχειριστή.</li>
+            <li>Ο φάκελος είναι κοινός, σε διακομιστή ή στο δίκτυο του δήμου, ώστε όλοι οι υπολογιστές να βλέπουν τα ίδια στοιχεία.</li>
+            <li>Αν δύο άτομα ανοίξουν το ίδιο υποέργο, η εφαρμογή το κρατά κλειδωμένο, ώστε η μία αποθήκευση να μην σβήσει την άλλη.</li>
+            <li>Η εφαρμογή δεν ανοίγει αρχείο που βρίσκεται έξω από τον φάκελο δεδομένων του δήμου.</li>
+          </ul>
+        </div>
+        <div class="spec">
+          <h3>Ποιος έχει πρόσβαση</h3>
+          <ul class="points">
+            <li>Όποιος δημιουργεί νέο λογαριασμό δεν μπαίνει αμέσως. Πρώτα τον εγκρίνει ο υπερδιαχειριστής.</li>
+            <li>Το δικαίωμα ελέγχεται από το ίδιο το σύστημα. Δεν αρκεί να φαίνεται ή να κρύβεται ένα κουμπί στην οθόνη.</li>
+            <li>Ο κωδικός δεν αποθηκεύεται σε μορφή που να μπορεί να διαβαστεί, και δεν εμφανίζεται σε καμία οθόνη ή αναφορά.</li>
+          </ul>
+          <table class="roles">
+            <tr><td>Υπερδιαχειριστής</td><td>Διαχειρίζεται τους λογαριασμούς, τις εγκρίσεις και τις ρυθμίσεις του συστήματος.</td></tr>
+            <tr><td>Διαχειριστής</td><td>Τηρεί τα έργα και τις διαδικασίες, βγάζει αναφορές και δημοσιεύει στην πύλη.</td></tr>
+            <tr><td>Μηχανικός</td><td>Βλέπει τα υποέργα της δικής του χρέωσης, τις προθεσμίες τους και τους χώρους εργασίας.</td></tr>
+            <tr><td>Χρήστης</td><td>Διαβάζει τις διαδικασίες, χωρίς να τις μεταβάλλει.</td></tr>
+          </table>
+        </div>
+        <div class="spec">
+          <h3>Τι μένει στο ιστορικό</h3>
+          <ul class="points">
+            <li>Στο ιστορικό γράφεται ποιος άλλαξε κάτι, πότε, ποια ήταν η προηγούμενη τιμή και ποια η νέα.</li>
+            <li>Ο κωδικός του email με το οποίο φεύγουν οι ειδοποιήσεις δεν εμφανίζεται σε καταγραφές.</li>
+          </ul>
+        </div>
+        <div class="spec">
+          <h3>Αντίγραφα και νέες εκδόσεις</h3>
+          <ul class="points">
+            <li>Αν η αποθήκευση διακοπεί, τα δεδομένα δεν μένουν μισογραμμένα. Κρατιέται και πρόσφατο αντίγραφο.</li>
+            <li>Η υπηρεσία παίρνει αντίγραφο όλων των δεδομένων ή μόνο όσων επιλέξει, και τα επαναφέρει με οδηγό.</li>
+            <li>Όταν υπάρχει νεότερη έκδοση, η εφαρμογή την εντοπίζει και ενημερώνει τον χρήστη.</li>
+            <li>Υπάρχουν έτοιμα υποδείγματα εγγράφων και δυνατότητα να εισαχθούν πολλά υποέργα μαζί από υπολογιστικό φύλλο.</li>
+          </ul>
+        </div>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>08</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Πύλη διαφάνειας</b></header>
+      <div class="content">
+        <p class="no">09</p>
+        <h2>Πύλη διαφάνειας</h2>
+        <div class="rule"></div>
+        <p class="lead">Ο δημότης βλέπει ό,τι επιλέγει να δείξει η διοίκηση.</p>
+        <h3>Πώς δημοσιεύεται</h3>
+        <ul class="points">
+          <li>Η διοίκηση επιλέγει ένα προς ένα ποια υποέργα θα δει ο δημότης.</li>
+          <li>Η δημοσίευση ενεργοποιείται και απενεργοποιείται από τη διοίκηση.</li>
+          <li>Όσο η πύλη είναι κλειστή, ο δημότης δεν βλέπει στοιχεία έργων.</li>
+        </ul>
+        <h3>Πάντα ορατά</h3>
+        <ul class="points cols">
+          <li>Τίτλος υποέργου</li>
+          <li>Κατάσταση</li>
+        </ul>
+        <h3>Κατ’ επιλογή του δήμου</h3>
+        <ul class="points cols">
+          <li>Πηγή χρηματοδότησης</li>
+          <li>Προϋπολογισμός</li>
+          <li>Εγκεκριμένο ποσό</li>
+          <li>Ποσό σύμβασης</li>
+          <li>Ανάδοχος</li>
+          <li>Διαδικασία ανάθεσης</li>
+          <li>Ημερομηνία έναρξης</li>
+          <li>ΑΔΑΜ σύμβασης</li>
+          <li>Κωδικός MIS</li>
+          <li>Κατηγορία</li>
+        </ul>
+        <h3>Από την κάρτα στον δημότη</h3>
+        <ul class="points">
+          <li>Ο υπάλληλος δεν ξαναγράφει τα ίδια στοιχεία. Ό,τι δημοσιεύεται βγαίνει από την κάρτα που ήδη τηρεί.</li>
+          <li>Ο σύνδεσμος της πύλης δίνεται σε όποιον ενημερώνει την ιστοσελίδα του δήμου, για να τον τοποθετήσει εκεί.</li>
+          <li>Τα εσωτερικά αρχεία και οι συνεννοήσεις των υπαλλήλων δεν δημοσιεύονται. Προς τα έξω πηγαίνει μόνο η σύνοψη που έχει επιλεγεί.</li>
+        </ul>
+      </div>
+      <footer class="foot"><span>ERGOHUB</span><em>09</em></footer>
+    </div>
+  </section>
+
+  <section class="page">
+    <div class="rail"></div>
+    <div class="sheet">
+      <header class="run"><span>Φάκελος προϊόντος</span><b>Δημοδομή</b></header>
+      <div class="content">
+        <p class="no">10</p>
+        <h2>Η οικογένεια Δημοδομή</h2>
+        <div class="rule"></div>
+        <p class="lead">Το ERGOHUB είναι μία από τις εφαρμογές της Δημοδομής.</p>
+        <p>Κάθε εφαρμογή καλύπτει τον δικό της τομέα και λειτουργεί ως πλήρης πλατφόρμα για την υπηρεσία του δήμου που την έχει στα χέρια της.</p>
+        <div class="family">
+          <div class="fam here">
+            <div class="who">
+              <strong>ERGOHUB</strong>
+              <span class="pill">Αυτή η εφαρμογή</span>
+            </div>
+            <p>Έργα, προμήθειες, υπηρεσίες και μελέτες της τεχνικής υπηρεσίας, από την ωρίμανση ως τον απολογισμό της δημοτικής περιόδου.</p>
+          </div>
+          <div class="fam">
+            <div class="who"><strong>ΥδροΒλάβες</strong></div>
+            <p>Βλάβες δικτύων ύδρευσης, άρδευσης και αποχέτευσης. Καταγράφει τη βλάβη από την αναφορά ως την αποκατάσταση: το σημείο στον χάρτη, τα υλικά, τις φωτογραφίες και την πορεία.</p>
+          </div>
+          <div class="fam">
+            <div class="who"><strong>ΥδροMeter Pro</strong></div>
+            <p>Υδρόμετρα ύδρευσης και άρδευσης. Κρατά το μητρώο, τις αιτήσεις νέας παροχής και τη δουλειά του συνεργείου στην καταμέτρηση.</p>
+          </div>
+          <div class="fam">
+            <div class="who"><strong>Δημοτική Περιουσία</strong></div>
+            <p>Κτίρια και ακίνητη περιουσία του δήμου. Κρατά την εικόνα των δημοτικών κτιρίων και της ακίνητης περιουσίας.</p>
+          </div>
+        </div>
+        <p class="close">Έτσι η Δημοδομή συνοδεύει τον δήμο σε τέσσερις τομείς της καθημερινής του λειτουργίας.</p>
+      </div>
+      <footer class="foot"><span>Εφαρμογή της Δημοδομής</span><em>10</em></footer>
+    </div>
+  </section>
+
+</body>
+</html>

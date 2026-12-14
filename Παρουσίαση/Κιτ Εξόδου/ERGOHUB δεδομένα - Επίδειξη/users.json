@@ -1,0 +1,98 @@
+[
+  {
+    "username": "admin",
+    "passwordHash": "scrypt$b7f7e8768848299c818e634c068757d4$8e98ca060826e0c9a6e65e4e25ce990ea993e9954b0a28564b528e023c1359528ff9b15df11625570bf3e63c0f4691828f32f4f672780aede7794cc2e8503b00",
+    "role": "SUPERADMIN",
+    "fullName": "Διαχειριστής Επίδειξης",
+    "email": "demo-admin@example.com",
+    "active": true,
+    "approved": true,
+    "assignedSupervisors": [],
+    "taskAssignment": {
+      "canAssign": true,
+      "assignableScope": "all",
+      "assignableUsernames": []
+    },
+    "createdAt": "2026-12-13T16:09:19.218Z"
+  },
+  {
+    "username": "manager",
+    "passwordHash": "scrypt$b7f7e8768848299c818e634c068757d4$8e98ca060826e0c9a6e65e4e25ce990ea993e9954b0a28564b528e023c1359528ff9b15df11625570bf3e63c0f4691828f32f4f672780aede7794cc2e8503b00",
+    "role": "ADMIN",
+    "fullName": "Αντιδήμαρχος Τεχνικών",
+    "email": "demo-manager@example.com",
+    "active": true,
+    "approved": true,
+    "assignedSupervisors": [],
+    "taskAssignment": {
+      "canAssign": true,
+      "assignableScope": "all",
+      "assignableUsernames": []
+    },
+    "createdAt": "2026-12-13T16:09:19.218Z"
+  },
+  {
+    "username": "maria",
+    "passwordHash": "scrypt$b7f7e8768848299c818e634c068757d4$8e98ca060826e0c9a6e65e4e25ce990ea993e9954b0a28564b528e023c1359528ff9b15df11625570bf3e63c0f4691828f32f4f672780aede7794cc2e8503b00",
+    "role": "ENGINEER",
+    "fullName": "Μαρία Παπαδοπούλου",
+    "email": "demo-maria@example.com",
+    "active": true,
+    "approved": true,
+    "assignedSupervisors": [],
+    "taskAssignment": {
+      "canAssign": false,
+      "assignableScope": "none",
+      "assignableUsernames": []
+    },
+    "createdAt": "2026-12-13T16:09:19.218Z"
+  },
+  {
+    "username": "nikos",
+    "passwordHash": "scrypt$b7f7e8768848299c818e634c068757d4$8e98ca060826e0c9a6e65e4e25ce990ea993e9954b0a28564b528e023c1359528ff9b15df11625570bf3e63c0f4691828f32f4f672780aede7794cc2e8503b00",
+    "role": "ENGINEER",
+    "fullName": "Νίκος Γεωργίου",
+    "email": "demo-nikos@example.com",
+    "active": true,
+    "approved": true,
+    "assignedSupervisors": [],
+    "taskAssignment": {
+      "canAssign": false,
+      "assignableScope": "none",
+      "assignableUsernames": []
+    },
+    "createdAt": "2026-12-13T16:09:19.218Z"
+  },
+  {
+    "username": "elena",
+    "passwordHash": "scrypt$b7f7e8768848299c818e634c068757d4$8e98ca060826e0c9a6e65e4e25ce990ea993e9954b0a28564b528e023c1359528ff9b15df11625570bf3e63c0f4691828f32f4f672780aede7794cc2e8503b00",
+    "role": "ENGINEER",
+    "fullName": "Ελένη Αντωνίου",
+    "email": "demo-elena@example.com",
+    "active": true,
+    "approved": true,
+    "assignedSupervisors": [],
+    "taskAssignment": {
+      "canAssign": false,
+      "assignableScope": "none",
+      "assignableUsernames": []
+    },
+    "createdAt": "2026-12-13T16:09:19.218Z"
+  },
+  {
+    "username": "viewer",
+    "passwordHash": "scrypt$b7f7e8768848299c818e634c068757d4$8e98ca060826e0c9a6e65e4e25ce990ea993e9954b0a28564b528e023c1359528ff9b15df11625570bf3e63c0f4691828f32f4f672780aede7794cc2e8503b00",
+    "role": "USER",
+    "fullName": "Παρατηρητής Δημοτικού",
+    "email": "demo-viewer@example.com",
+    "active": true,
+    "approved": true,
+    "assignedSupervisors": [],
+    "taskAssignment": {
+      "canAssign": false,
+      "assignableScope": "none",
+      "assignableUsernames": []
+    },
+    "createdAt": "2026-12-13T16:09:19.218Z"
+  }
+]

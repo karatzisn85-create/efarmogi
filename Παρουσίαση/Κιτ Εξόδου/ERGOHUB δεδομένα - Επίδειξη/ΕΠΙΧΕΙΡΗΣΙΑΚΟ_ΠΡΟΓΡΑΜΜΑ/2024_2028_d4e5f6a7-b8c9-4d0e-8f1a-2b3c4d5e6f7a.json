@@ -1,0 +1,47 @@
+{
+  "id": "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f7a",
+  "title": "Επιχειρησιακό Πρόγραμμα 2024–2028",
+  "startYear": 2024,
+  "endYear": 2028,
+  "isActive": true,
+  "budgetYears": [
+    2024,
+    2025,
+    2026,
+    2027,
+    2028
+  ],
+  "axes": [
+    {
+      "code": "1",
+      "title": "Άξονας υποδομών"
+    }
+  ],
+  "measures": [
+    {
+      "code": "1.1",
+      "axisCode": "1",
+      "title": "Μέτρο οδών"
+    }
+  ],
+  "objectives": [],
+  "actions": [
+    {
+      "id": "act-roads",
+      "aa": "1",
+      "axisCode": "1",
+      "measureCode": "1.1",
+      "title": "Συντήρηση οδικού δικτύου Αλκυονίδας",
+      "actionType": "Έργο",
+      "isNew": true,
+      "location": "Δ.Ε. ΑΛΚΥΟΝΙΔΑΣ",
+      "fundingSources": [
+        "ΕΣΠΑ 2021_2027"
+      ],
+      "linkedSubprojectIds": [],
+      "createdAt": "2024-01-01T08:00:00.000Z",
+      "updatedAt": "2024-01-01T08:00:00.000Z"
+    }
+  ],
+  "importedAt": "2024-01-01T08:00:00.000Z"
+}

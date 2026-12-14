@@ -1,0 +1,26 @@
+{
+  "projectId": "proj-supply",
+  "subprojectId": "sub-supply",
+  "projectTitle": "Προμήθεια εξοπλισμού Τ.Υ.",
+  "subprojectTitle": "Τοπογραφικός εξοπλισμός",
+  "kaCode": "10-0800.100",
+  "projectStatus": "ΣΕ ΔΙΑΔΙΚΑΣΙΑ ΣΥΝΑΨΗΣ ΣΥΜΒΑΣΗΣ",
+  "projectType": "ΠΡΟΜΗΘΕΙΑ",
+  "implementationForm": "Μια Σύμβαση",
+  "assignmentProcedure": "ΑΠΕΥΘΕΙΑΣ ΑΝΑΘΕΣΗ",
+  "fundingSource": "ΙΔΙΟΙ ΠΟΡΟΙ",
+  "fundingDetails": "Τακτικός προϋπολογισμός",
+  "approvedAmount": "18.500,00",
+  "projectBudget": "18.500,00",
+  "supervisorEngineerIds": [
+    "user:maria"
+  ],
+  "supervisorChargeOutsideEngineers": false,
+  "supervisorChargeFreePrimary": "",
+  "supervisorChargeFreeParticipants": "",
+  "fileGroups": [],
+  "contracts": [],
+  "egkriseisDialthesisPistosis": [],
+  "createdAt": "2025-09-01T08:00:00.000Z",
+  "updatedAt": "2025-09-01T08:00:00.000Z"
+}

@@ -9481,7 +9481,13 @@ ipcMain.handle('save-prosklisi', async (event, prosklisiData) => {
       status: prosklisiCatalogCore.normalizeProsklisiStatus(
         savedData.status != null ? savedData.status : existingOnDisk.status
       ),
-      submissions: prosklisiSubmissionsCore.normalizeSubmissions(existingOnDisk.submissions).submissions,
+      submissions: prosklisiSubmissionsCore.freezeDepartingActTitles(
+        existingOnDisk.submissions,
+        existingOnDisk.linkedOrimanthiProposals,
+        savedData.linkedOrimanthiProposals != null
+          ? savedData.linkedOrimanthiProposals
+          : existingOnDisk.linkedOrimanthiProposals
+      ).submissions,
     };
     delete finalData.modifications;
 
@@ -9669,10 +9675,33 @@ ipcMain.handle('update-prosklisi-submission', async (_event, payload = {}) => {
       result = prosklisiFileOps.assignGroupToSubmission(dir, payload.groupId, payload.submissionId);
     } else if (action === 'place-file') {
       result = prosklisiFileOps.placeLooseFileOnShelf(dir, payload.fileName, payload.shelf);
+    } else if (action === 'rename') {
+      result = prosklisiFileOps.renameSubmissionRecord(dir, payload.submissionId, payload.title);
+    } else if (action === 'remove') {
+      result = prosklisiFileOps.removeSubmissionRecord(dir, payload.submissionId, payload.keepFiles !== false);
     } else {
       return { success: false, error: 'Άγνωστη ενέργεια' };
     }
     if (!result.ok) return { success: false, error: result.error };
+    if (action === 'rename') {
+      logAuditAction({
+        type: 'update',
+        entityType: 'prosklisi_submission',
+        entityId: result.submission && result.submission.id,
+        entityTitle: (result.submission && result.submission.title) || payload.submissionId,
+        details: `Μετονομασία πράξης πρόσκλησης: «${result.previousTitle || ''}» → «${(result.submission && result.submission.title) || ''}»`,
+      });
+    } else if (action === 'remove') {
+      logAuditAction({
+        type: 'delete',
+        entityType: 'prosklisi_submission',
+        entityId: (result.submission && result.submission.id) || payload.submissionId,
+        entityTitle: (result.submission && result.submission.title) || payload.submissionId,
+        details: result.keptFiles
+          ? 'Διαγραφή πράξης πρόσκλησης. Τα αρχεία έμειναν στην πρόσκληση.'
+          : 'Διαγραφή πράξης πρόσκλησης μαζί με τα αρχεία της.',
+      });
+    }
     return {
       success: true,
       submission: result.submission || null,
@@ -17901,11 +17930,13 @@ function writeProsklisiLinkFile(dataFile, mutate) {
     if (!fs.existsSync(sidecar)) return { ok: true };
     try {
       const existing = JSON.parse(fs.readFileSync(sidecar, 'utf8'));
-      safeWriteJSON(sidecar, {
+      const sidecarNext = {
         ...existing,
         linkedOrimanthiProposals: fresh.linkedOrimanthiProposals,
         updatedAt: fresh.updatedAt,
-      });
+      };
+      if (Array.isArray(fresh.submissions)) sidecarNext.submissions = fresh.submissions;
+      safeWriteJSON(sidecar, sidecarNext);
     } catch (err) {
       logger.error('sync orimanthi sidecar on prosklisi failed', err && err.message);
     }
@@ -17971,6 +18002,11 @@ function removeOrimanthiLinksFromProskliseis(proposalId) {
         if (!Array.isArray(current) || !current.length) return false;
         const next = prosklisiCatalogCore.detachOrimanthiProposal(fresh, proposalId);
         if (next.length === current.length) return false;
+        fresh.submissions = prosklisiSubmissionsCore.freezeDepartingActTitles(
+          fresh.submissions,
+          current,
+          next
+        ).submissions;
         fresh.linkedOrimanthiProposals = next;
         return true;
       });

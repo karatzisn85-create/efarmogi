@@ -165,6 +165,7 @@
         submitted: saved ? saved.submitted : false,
         submittedOn: saved ? saved.submittedOn : '',
         persisted: !!saved,
+        boundToOrimanthi: true,
         orimanthiFiles: [],
         groups: [],
         files: []
@@ -182,6 +183,7 @@
         submitted: item.submitted,
         submittedOn: item.submittedOn,
         persisted: true,
+        boundToOrimanthi: false,
         orimanthiFiles: [],
         groups: [],
         files: []
@@ -212,6 +214,7 @@
         submitted: false,
         submittedOn: '',
         persisted: false,
+        boundToOrimanthi: false,
         orimanthiFiles: bucket.items.slice(),
         groups: [],
         files: []
@@ -460,6 +463,169 @@
     return { ok: true, ownerId: ownerId || '' };
   }
 
+  function linkId(proposal) {
+    return String((proposal && (proposal.id || proposal.proposalId)) || '').trim();
+  }
+
+  function freezeDepartingActTitles(submissions, previousLinks, nextLinks) {
+    var staying = {};
+    (nextLinks || []).forEach(function (proposal) {
+      var id = linkId(proposal);
+      if (id) staying[id] = true;
+    });
+    var departingTitle = {};
+    (previousLinks || []).forEach(function (proposal) {
+      var id = linkId(proposal);
+      var title = String((proposal && proposal.title) || '').trim();
+      if (id && title && !staying[id]) departingTitle[id] = title;
+    });
+    var norm = normalizeSubmissions(submissions);
+    var submissionsOut = norm.submissions.map(function (item) {
+      var frozen = item.orimanthiProposalId && departingTitle[item.orimanthiProposalId];
+      if (!frozen || item.title === frozen) return item;
+      return {
+        id: item.id,
+        title: frozen,
+        orimanthiProposalId: item.orimanthiProposalId,
+        submitted: item.submitted,
+        submittedOn: item.submittedOn
+      };
+    });
+    return { submissions: submissionsOut, idRemap: norm.idRemap };
+  }
+
+  function submissionEditability(submissions, linkedProposals, submissionId) {
+    var norm = normalizeSubmissions(submissions);
+    var id = remapOwner(String(submissionId || ''), norm.idRemap);
+    var found = null;
+    norm.submissions.forEach(function (item) {
+      if (item.id === id) found = item;
+    });
+    if (!found) return { ok: false, error: 'Η υποβολή δεν βρέθηκε' };
+    var ori = found.orimanthiProposalId;
+    var bound = false;
+    if (ori) {
+      (linkedProposals || []).forEach(function (proposal) {
+        var pid = String((proposal && (proposal.id || proposal.proposalId)) || '').trim();
+        if (pid && pid === ori) bound = true;
+      });
+    }
+    if (bound) {
+      return {
+        ok: false,
+        bound: true,
+        error: 'Η πράξη ακολουθεί την ωρίμανση. Αφαιρέστε τη συσχέτιση από την πρόσκληση.',
+        submission: found,
+        id: id
+      };
+    }
+    return { ok: true, bound: false, submission: found, id: id, idRemap: norm.idRemap };
+  }
+
+  function renameSubmission(submissions, submissionId, title) {
+    var norm = normalizeSubmissions(submissions);
+    var id = remapOwner(String(submissionId || ''), norm.idRemap);
+    var nextTitle = String(title || '').trim();
+    if (!nextTitle) return { ok: false, error: 'Δώστε τίτλο στην πράξη' };
+    var idx = -1;
+    norm.submissions.forEach(function (item, index) {
+      if (item.id === id) idx = index;
+    });
+    if (idx < 0) return { ok: false, error: 'Η υποβολή δεν βρέθηκε' };
+    var next = norm.submissions.slice();
+    var current = next[idx];
+    next[idx] = {
+      id: current.id,
+      title: nextTitle,
+      orimanthiProposalId: current.orimanthiProposalId,
+      submitted: current.submitted,
+      submittedOn: current.submittedOn
+    };
+    return {
+      ok: true,
+      submissions: next,
+      submission: next[idx],
+      previousTitle: current.title,
+      idRemap: norm.idRemap
+    };
+  }
+
+  function namedFile(file) {
+    if (typeof file === 'string') return file;
+    if (!file) return '';
+    return String(file.fileName || file.originalName || file.name || '');
+  }
+
+  function collectOwnedNames(group, out) {
+    (group.files || []).forEach(function (file) {
+      var name = namedFile(file);
+      if (name) out.push(name);
+    });
+    (group.subgroups || []).forEach(function (sub) {
+      collectOwnedNames(sub, out);
+    });
+  }
+
+  function releaseSubmission(submissions, fileGroups, looseFiles, submissionId, options) {
+    var keepFiles = !options || options.keepFiles !== false;
+    var norm = normalizeSubmissions(submissions);
+    var id = remapOwner(String(submissionId || ''), norm.idRemap);
+    var idx = -1;
+    norm.submissions.forEach(function (item, index) {
+      if (item.id === id) idx = index;
+    });
+    if (idx < 0) return { ok: false, error: 'Η υποβολή δεν βρέθηκε' };
+    var healed = rewriteOwners(fileGroups, looseFiles, norm.idRemap);
+    var removedNames = [];
+    var removedGroupIds = [];
+    var nextGroups = [];
+    (healed.fileGroups || []).forEach(function (group) {
+      if (!group || String(group.submissionId || '') !== id) {
+        nextGroups.push(group);
+        return;
+      }
+      if (keepFiles) {
+        nextGroups.push({
+          id: group.id,
+          title: group.title,
+          files: group.files || [],
+          subgroups: group.subgroups || []
+        });
+        return;
+      }
+      if (group.id) removedGroupIds.push(group.id);
+      collectOwnedNames(group, removedNames);
+    });
+    var nextFiles = [];
+    (healed.looseFiles || []).forEach(function (file) {
+      var shelf = file && file.shelf ? String(file.shelf) : '';
+      if (shelf !== id) {
+        nextFiles.push(file);
+        return;
+      }
+      if (keepFiles) {
+        var copy = copyFile(file);
+        delete copy.shelf;
+        nextFiles.push(copy);
+        return;
+      }
+      var name = namedFile(file);
+      if (name) removedNames.push(name);
+    });
+    var nextSubs = norm.submissions.slice();
+    var removed = nextSubs.splice(idx, 1)[0];
+    return {
+      ok: true,
+      submissions: nextSubs,
+      fileGroups: nextGroups,
+      looseFiles: nextFiles,
+      removedFileNames: removedNames,
+      removedGroupIds: removedGroupIds,
+      submission: removed,
+      idRemap: norm.idRemap
+    };
+  }
+
   function rewriteOwners(fileGroups, looseFiles, idRemap) {
     var map = idRemap || {};
     return {
@@ -477,6 +643,10 @@
     statusLabel: statusLabel,
     ensureSubmission: ensureSubmission,
     setSubmitted: setSubmitted,
+    freezeDepartingActTitles: freezeDepartingActTitles,
+    submissionEditability: submissionEditability,
+    renameSubmission: renameSubmission,
+    releaseSubmission: releaseSubmission,
     assignGroup: assignGroup,
     placeLooseFile: placeLooseFile,
     groupsOwnedBy: groupsOwnedBy,

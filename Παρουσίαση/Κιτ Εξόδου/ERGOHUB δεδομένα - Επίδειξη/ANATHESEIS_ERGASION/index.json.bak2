@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "tasks": [
+    {
+      "id": "task-open",
+      "title": "Έλεγχος γέφυρας",
+      "status": "pending",
+      "priority": "normal",
+      "assignees": [
+        "maria"
+      ],
+      "createdBy": "admin",
+      "createdAt": "2026-08-20T10:00:00.000Z",
+      "updatedAt": "2026-08-20T10:00:00.000Z",
+      "withdrawnByAssigner": false,
+      "leftArchiveBy": []
+    },
+    {
+      "id": "task-group",
+      "title": "Προσφυγή αυθαίρετου",
+      "status": "pending",
+      "priority": "normal",
+      "assignees": [
+        "maria",
+        "nikos"
+      ],
+      "createdBy": "admin",
+      "createdAt": "2026-08-21T10:00:00.000Z",
+      "updatedAt": "2026-08-21T10:00:00.000Z",
+      "withdrawnByAssigner": false,
+      "leftArchiveBy": []
+    },
+    {
+      "id": "task-done",
+      "title": "Απολογισμός δαπανών",
+      "status": "completed",
+      "priority": "normal",
+      "assignees": [
+        "maria"
+      ],
+      "createdBy": "admin",
+      "createdAt": "2026-08-19T10:00:00.000Z",
+      "updatedAt": "2026-08-22T10:00:00.000Z",
+      "withdrawnByAssigner": false,
+      "leftArchiveBy": []
+    }
+  ],
+  "updatedAt": "2026-12-13T16:15:10.535Z"
+}

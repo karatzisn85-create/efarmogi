@@ -438,6 +438,35 @@ test('κρίκος χωρίς αρχείο στο ΚΗΜΔΗΣ δεν κρατά
   assert.equal(calls, 0);
 });
 
+test('μετά τη μετονομασία της ωρίμανσης η εξαγωγή κρατά τη σωστή πράξη και το τρέχον όνομα', () => {
+  const result = plan.buildSubprojectFolderPlan({
+    project: { subprojectId: 's1', projectTitle: 'Νέος τίτλος', subprojectTitle: 'Νέος τίτλος' },
+    proskliseis: [{
+      prosklisiId: 'psk',
+      title: 'Πρόσκληση',
+      linkedSubprojectId: 's1',
+      linkedOrimanthiProposals: [{ id: 'p1', title: 'Νέος τίτλος' }],
+      submissions: [
+        { id: 'a', title: 'Παλιός τίτλος', orimanthiProposalId: 'p1', submitted: true, submittedOn: '2026-03-01' },
+        { id: 'b', title: 'Άλλη πράξη', orimanthiProposalId: '', submitted: false },
+      ],
+      fileGroups: [
+        { id: 'g1', title: 'Τεύχη', submissionId: 'a', files: ['δικό-του.pdf'] },
+        { id: 'g2', title: 'Άλλα', submissionId: 'b', files: ['ξένο.pdf'] },
+      ],
+      prosklisiFiles: [{ fileName: 'γενικό.pdf' }],
+    }],
+  });
+  const paths = rels(result);
+  assert.equal(paths.some((item) => item.endsWith('ξένο.pdf')), false);
+  assert.equal(paths.some((item) => item.endsWith('δικό-του.pdf')), true);
+  assert.equal(paths.some((item) => item.endsWith('γενικό.pdf')), true);
+  const sheet = result.pdfs.find((item) => item.relativePath === 'ΠΡΟΣΚΛΗΣΗ/ΠΡΟΣΚΛΗΣΗ.pdf');
+  const act = (sheet.rows || []).find((row) => row.label === 'Πράξη 1');
+  assert.match(act.value, /Νέος τίτλος/);
+  assert.equal(String(act.value).includes('Παλιός τίτλος'), false);
+});
+
 test('αποτυχημένη αντικατάσταση αφήνει τον φάκελο που υπήρχε', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ergohub-folder-replace-'));
   const dataDir = path.join(root, 'data');

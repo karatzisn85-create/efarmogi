@@ -1,0 +1,21 @@
+{
+  "id": "task-done",
+  "title": "Απολογισμός δαπανών",
+  "description": "Έκλεισε",
+  "status": "completed",
+  "priority": "normal",
+  "assignees": [
+    "maria"
+  ],
+  "createdBy": "admin",
+  "files": [],
+  "comments": [],
+  "statusHistory": [],
+  "withdrawnByAssigner": false,
+  "leftArchiveBy": [],
+  "departedAssignees": [],
+  "createdAt": "2026-08-19T10:00:00.000Z",
+  "updatedAt": "2026-08-22T10:00:00.000Z",
+  "mailToken": "6ff55bee44",
+  "outboundMessageIds": []
+}

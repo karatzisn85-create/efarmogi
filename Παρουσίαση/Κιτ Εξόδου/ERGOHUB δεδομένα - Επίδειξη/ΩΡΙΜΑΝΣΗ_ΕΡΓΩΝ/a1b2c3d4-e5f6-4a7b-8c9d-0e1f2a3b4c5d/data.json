@@ -1,0 +1,55 @@
+{
+  "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+  "title": "Ανακατασκευή οδού Αλκυονίδας",
+  "projectCategory": "ΟΔΟΠΟΙΙΑ",
+  "status": "maturing",
+  "municipalUnit": "Δ.Ε. ΑΛΚΥΟΝΙΔΑΣ",
+  "settlement": "Αρχάνες",
+  "actionResponsible": "Κώστας Αντωνίου",
+  "implementationSubprojectCount": 2,
+  "implementationSubprojectTitles": [
+    "Υποέργο οδοποιίας Α",
+    "Υποέργο ηλεκτροφωτισμού"
+  ],
+  "aepoRenewalDate": "2026-12-25",
+  "notes": "Αναμονή αρχαιολογικής έγκρισης.",
+  "pendingItems": [
+    {
+      "id": "pend-arch",
+      "text": "Αρχαιολογική έγκριση",
+      "done": false
+    },
+    {
+      "id": "pend-topo",
+      "text": "Τοπογραφικό διάγραμμα",
+      "done": true
+    }
+  ],
+  "fileGroups": [
+    {
+      "id": "fg-study-topo",
+      "label": "ΜΕΛΕΤΕΣ ΕΡΓΟΥ · ΤΟΠΟΓΡΑΦΙΚΑ",
+      "fileCategoryRoot": "meletes",
+      "fileCategorySpec": "ΤΟΠΟΓΡΑΦΙΚΑ",
+      "files": [
+        {
+          "name": "τοπογραφικο.pdf",
+          "kind": "file",
+          "sentToProskliseis": [
+            "psk-schools"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fg-permit-arch",
+      "label": "ΑΔΕΙΟΔΟΤΗΣΕΙΣ · ΕΦΟΡΕΙΑ ΑΡΧΑΙΟΤΗΤΩΝ",
+      "fileCategoryRoot": "adeiodotiseis",
+      "fileCategorySpec": "ΕΦΟΡΕΙΑ ΑΡΧΑΙΟΤΗΤΩΝ",
+      "permitIssued": false,
+      "files": []
+    }
+  ],
+  "createdAt": "2025-03-01T08:00:00.000Z",
+  "updatedAt": "2025-03-01T08:00:00.000Z"
+}

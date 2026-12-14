@@ -147,3 +147,71 @@ test('P3-95 νέα πρόσκληση: οι τέσσερις επιλογές ο
   await expect(form.getByText('Σχέδια')).toBeVisible();
   await expect(form.getByText(/^📄 α\.pdf$/)).toBeVisible();
 });
+
+test('P3-96 πράξη από τα αρχεία: μετονομασία, και διαγραφή με ή χωρίς αρχεία', async ({ app }) => {
+  const { window, sampleUpload } = app;
+  const files = await openSchoolsFiles(window);
+  const linked = files.getByTestId('psk-submission-orimanthi:a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d');
+  await expect(linked).toBeVisible();
+  await expect(linked.getByTitle('Μετονομασία πράξης')).toHaveCount(0);
+  await expect(linked.getByTitle('Διαγραφή πράξης')).toHaveCount(0);
+
+  await files.getByTestId('psk-new-submission').click();
+  await files.getByTestId('psk-submission-title').fill('Πράξη δοκιμής');
+  await files.getByTestId('psk-submission-create').click();
+  const created = files.locator('[data-testid^="psk-submission-"]').filter({ hasText: 'Πράξη δοκιμής' });
+  await expect(created).toBeVisible();
+  await created.getByTitle('Μετονομασία πράξης').click();
+  await created.locator('[data-testid^="psk-submission-rename-input-"]').fill('Πράξη διορθωμένη');
+  await created.locator('[data-testid^="psk-submission-rename-save-"]').click();
+  await expect(window.getByText('Η πράξη μετονομάστηκε')).toBeVisible({ timeout: 15000 });
+
+  await window.keyboard.press('Escape');
+  await expect(files).toHaveCount(0);
+  await window.getByTestId('psk-detail-modal').getByRole('button', { name: 'Αρχεία' }).click();
+  const reopened = window.getByTestId('psk-files-modal');
+  await expect(reopened).toBeVisible();
+  const renamed = reopened.locator('[data-testid^="psk-submission-"]').filter({ hasText: 'Πράξη διορθωμένη' });
+  await expect(renamed).toBeVisible();
+  await expect(reopened.getByText('Πράξη δοκιμής')).toHaveCount(0);
+
+  await renamed.getByTitle('Διαγραφή πράξης').click();
+  await window.getByTestId('confirm-yes').click();
+  await expect(window.getByText('Η πράξη διαγράφηκε.', { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(renamed).toHaveCount(0);
+
+  await reopened.getByTestId('psk-new-submission').click();
+  await reopened.getByTestId('psk-submission-title').fill('Πράξη με αρχείο');
+  await reopened.getByTestId('psk-submission-create').click();
+  const withFile = reopened.locator('[data-testid^="psk-submission-"]').filter({ hasText: 'Πράξη με αρχείο' });
+  await expect(withFile).toBeVisible();
+  await app.queueOpenFiles([path.join(sampleUpload, 'σχέδιο.pdf')]);
+  await withFile.getByRole('button', { name: 'Προσθήκη αρχείων' }).click();
+  await window.getByTestId('file-choice-none').click();
+  await expect(withFile.getByTestId('psk-file-row-σχέδιο.pdf')).toBeVisible({ timeout: 20000 });
+  await withFile.getByTestId('psk-file-check-σχέδιο.pdf').check();
+  await withFile.getByTitle('Διαγραφή πράξης').click();
+  await expect(withFile.getByText(/Τι να γίνει με αυτά/)).toBeVisible();
+  await withFile.locator('[data-testid^="psk-submission-keep-files-"]').click();
+  await expect(window.getByText('Η πράξη διαγράφηκε. Τα αρχεία έμειναν στην πρόσκληση.')).toBeVisible({ timeout: 15000 });
+  await expect(withFile).toHaveCount(0);
+  await expect(reopened.getByTestId('psk-invitation-file-σχέδιο.pdf')).toBeVisible();
+  await expect(reopened.getByTestId('psk-file-check-σχέδιο.pdf')).not.toBeChecked();
+  await expect(reopened.getByTestId('psk-files-bulk-delete')).toHaveCount(0);
+
+  await reopened.getByTestId('psk-new-submission').click();
+  await reopened.getByTestId('psk-submission-title').fill('Πράξη που φεύγει');
+  await reopened.getByTestId('psk-submission-create').click();
+  const leaving = reopened.locator('[data-testid^="psk-submission-"]').filter({ hasText: 'Πράξη που φεύγει' });
+  await expect(leaving).toBeVisible();
+  await app.queueOpenFiles([path.join(sampleUpload, 'παράρτημα.pdf')]);
+  await leaving.getByRole('button', { name: 'Προσθήκη αρχείων' }).click();
+  await window.getByTestId('file-choice-none').click();
+  await expect(leaving.getByTestId('psk-file-row-παράρτημα.pdf')).toBeVisible({ timeout: 20000 });
+  await leaving.getByTitle('Διαγραφή πράξης').click();
+  await leaving.locator('[data-testid^="psk-submission-drop-files-"]').click();
+  await expect(window.getByText('Η πράξη διαγράφηκε μαζί με τα αρχεία της.')).toBeVisible({ timeout: 15000 });
+  await expect(leaving).toHaveCount(0);
+  await expect(reopened.getByTestId('psk-invitation-file-παράρτημα.pdf')).toHaveCount(0);
+  await expect(reopened.getByTestId('psk-file-row-παράρτημα.pdf')).toHaveCount(0);
+});
