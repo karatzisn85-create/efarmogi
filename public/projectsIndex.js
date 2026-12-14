@@ -82,6 +82,18 @@ function buildRelPath(projectId, subprojectId) {
   return path.join(String(projectId), String(subprojectId), 'data.json');
 }
 
+/** Τίτλοι έργων για συσχέτιση, χωρίς να ανοίξει κάθε φάκελος υποέργου. */
+function uniqueProjectsForLinking(entries) {
+  const seen = new Map();
+  for (const entry of entries || []) {
+    const id = String((entry && entry.projectId) || '').trim();
+    const title = String((entry && entry.projectTitle) || '').trim();
+    if (!id || !title || seen.has(id)) continue;
+    seen.set(id, { id, title, projectId: id });
+  }
+  return Array.from(seen.values());
+}
+
 function entryFromDisk(dataDir, projectId, subprojectId, data) {
   const relPath = buildRelPath(projectId, subprojectId);
   const abs = path.join(dataDir, relPath);
@@ -393,6 +405,7 @@ module.exports = {
   loadProjectsViaIndex,
   findIndexedSubprojectPath,
   jsonFileBelongsToSubproject,
+  uniqueProjectsForLinking,
   entryFromDisk,
   looksLikeProjectDir,
   clearMissingProjectsCheckCache,

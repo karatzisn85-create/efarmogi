@@ -2388,7 +2388,10 @@ function ProsklisisManager({
           )}
         </ModalTopSection>
 
-        <ModalScrollSection ref={listScrollRef}>
+        <ModalScrollSection
+          ref={listScrollRef}
+          style={(isFormOpen || isModificationFormOpen) ? { visibility: 'hidden' } : undefined}
+        >
           {loading ? (
             <LoadingMessage>Φόρτωση προσκλήσεων...</LoadingMessage>
           ) : filteredProskliseis.length === 0 ? (

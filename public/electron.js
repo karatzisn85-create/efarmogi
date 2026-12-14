@@ -5608,6 +5608,13 @@ ipcMain.handle('update-subproject-supervisor-engineers', async (_event, { projec
 // IPC Handler για λήψη έργων (για τη φόρμα προσκλήσεων)
 ipcMain.handle('get-projects', async () => {
   try {
+    const fromIndex = projectsIndex.uniqueProjectsForLinking(
+      projectsIndex.readProjectsIndex(dataDir)?.entries
+    );
+    if (fromIndex.length) {
+      return { success: true, projects: fromIndex };
+    }
+
     const projects = [];
     const projectMap = new Map(); // Χρησιμοποιούμε Map για να αποφύγουμε διπλότυπα
     
@@ -18391,13 +18398,27 @@ function denyOrimanthiManage(username) {
   return { success: false, error: 'Δεν έχετε δικαίωμα επεξεργασίας ωρίμανσης έργων' };
 }
 
-ipcMain.handle('load-all-proposals', async () => {
+ipcMain.handle('load-all-proposals', async (_event, options = {}) => {
   try {
+    const pickList = !!(options && options.pickList);
     const rootDir = ensureOrimanthiDir();
     const entries = fs.readdirSync(rootDir, { withFileTypes: true });
     const proposals = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
+      if (pickList) {
+        const proposal = loadProposal(entry.name);
+        if (!proposal) continue;
+        proposals.push({
+          id: proposal.id || entry.name,
+          title: proposal.title || '',
+          projectCategory: proposal.projectCategory || '',
+          status: proposal.status || '',
+          municipalUnit: proposal.municipalUnit || '',
+          createdAt: proposal.createdAt || '',
+        });
+        continue;
+      }
       const proposal = loadProposalWithFileGroupMigration(entry.name, { persist: true });
       if (proposal) proposals.push(proposal);
     }

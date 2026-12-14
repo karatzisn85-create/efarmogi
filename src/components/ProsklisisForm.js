@@ -128,12 +128,14 @@ function ProsklisisForm({ isOpen, suspended = false, onClose, onSave, editingPro
     [editingProsklisi]
   );
 
-  // Φόρτωση έργων
+  // Φόρτωση έργων. Αν η φόρμα κλείσει πριν τελειώσει, το αποτέλεσμα δεν εφαρμόζεται.
   useEffect(() => {
-    if (isOpen) {
-      loadProjects();
-      loadOrimanthiProjects();
-    }
+    if (!isOpen) return undefined;
+    let alive = true;
+    const stillOpen = () => alive;
+    loadProjects(stillOpen);
+    loadOrimanthiProjects(stillOpen);
+    return () => { alive = false; };
   }, [isOpen]);
 
   useEffect(() => {
@@ -165,9 +167,10 @@ function ProsklisisForm({ isOpen, suspended = false, onClose, onSave, editingPro
     };
   }, [showProjectDropdown, showOrimanthiDropdown]);
 
-  const loadProjects = async () => {
+  const loadProjects = async (stillOpen) => {
     try {
       const result = await ipcRenderer.invoke('get-projects');
+      if (stillOpen && !stillOpen()) return;
       if (result.success) {
         setProjects(result.projects || []);
       }
@@ -176,9 +179,10 @@ function ProsklisisForm({ isOpen, suspended = false, onClose, onSave, editingPro
     }
   };
 
-  const loadOrimanthiProjects = async () => {
+  const loadOrimanthiProjects = async (stillOpen) => {
     try {
-      const result = await ipcRenderer.invoke('load-all-proposals');
+      const result = await ipcRenderer.invoke('load-all-proposals', { pickList: true });
+      if (stillOpen && !stillOpen()) return;
       if (result.success) {
         setOrimanthiProjects(prosklisiCatalog.normalizeLinkedOrimanthiProposals(result.proposals || []));
       }
