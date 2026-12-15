@@ -14,6 +14,7 @@ export { contractRowFieldKey, KHMDHS_CONTRACT_ROW_FIELD_LABELS };
 
 export const KHMDHS_OVERRIDE_FIELD_LABELS = {
   contractDate: 'Ημερομηνία σύμβασης',
+  contractEndDate: 'Ημερομηνία λήξης σύμβασης',
   contractAmount: 'Ποσό σύμβασης',
   projectBudget: 'Προϋπολογισμός αιτήματος',
   assignmentProcedure: 'Τρόπος ανάθεσης',
@@ -66,6 +67,8 @@ export function buildSupplementaryOverrideKey(field, contract) {
 }
 
 export function isTrackedKhmdhsScalarField(field) {
+  const key = String(field || '');
+  if (key.startsWith('supplementary:')) return true;
   return TRACKED_SCALAR_FIELDS.has(field) || !!parseContractRowFieldKey(field);
 }
 
@@ -154,6 +157,28 @@ export function addExcludedChainAdam(form, adamRaw) {
       excludedChainAdams: [...nextEdits.excludedChainAdams, adam],
     },
   };
+}
+
+/**
+ * Η χειροκίνητη τιμή ακολουθεί τον κωδικό της σύμβασης, όχι τη σειρά στη λίστα.
+ * Αν η ανάκτηση αλλάξει τη σειρά, το ποσό δεν περνάει στη διπλανή σύμβαση.
+ */
+function contractOverrideApplyPlan(prevForm, nextForm, fieldKey) {
+  const parsed = parseContractRowFieldKey(fieldKey);
+  if (!parsed) return { applyKey: fieldKey, skip: false };
+  const prevAdam = normalizeAdam(prevForm?.contracts?.[parsed.contractIndex]?.khmdhsAdam);
+  if (prevAdam) {
+    const target = (nextForm?.contracts || []).findIndex(
+      (row) => normalizeAdam(row?.khmdhsAdam) === prevAdam
+    );
+    if (target < 0) return { applyKey: fieldKey, skip: true };
+    if (target === parsed.contractIndex) return { applyKey: fieldKey, skip: false };
+    return { applyKey: contractRowFieldKey(target, parsed.field), skip: false };
+  }
+  if (parsed.contractIndex < (nextForm?.contracts || []).length) {
+    return { applyKey: fieldKey, skip: false };
+  }
+  return { applyKey: fieldKey, skip: true };
 }
 
 function applyScalarOverrideToForm(form, fieldKey, value) {
@@ -249,37 +274,57 @@ export function applyUserEditsAfterKhmdhsFetch(prevForm, fetchedForm) {
   let protectedCount = 0;
   const protectedFields = [];
   let staleOverridesDropped = false;
-  const nextFieldOverrides = { ...edits.fieldOverrides };
-  Object.entries(edits.fieldOverrides || {}).forEach(([fieldKey, override]) => {
+  let overridesRemapped = false;
+  const applyPlans = Object.entries(edits.fieldOverrides || {}).map(([fieldKey, override]) => {
+    const plan = contractOverrideApplyPlan(prevForm, next, fieldKey);
+    if (plan.applyKey !== fieldKey) overridesRemapped = true;
+    let stored = override;
+    if (plan.applyKey !== fieldKey) {
+      const parsed = parseContractRowFieldKey(plan.applyKey);
+      const label = String(override?.label || '').replace(
+        /Σύμβαση \d+/,
+        `Σύμβαση ${parsed.contractIndex + 1}`
+      );
+      stored = { ...override, label: label || override?.label };
+    }
+    return { fieldKey, ...plan, override: stored };
+  });
+  const nextFieldOverrides = {};
+  applyPlans.forEach(({ fieldKey, applyKey, skip, override }) => {
+    nextFieldOverrides[skip ? fieldKey : applyKey] = override;
+  });
+
+  applyPlans.forEach(({ applyKey, skip, override }) => {
+    if (skip) return;
     if (!override?.value && override?.value !== '') return;
-    const incoming = readFormFieldValue(next, fieldKey);
+    const incoming = readFormFieldValue(next, applyKey);
     // Μια «κενή» προστατευμένη τιμή στο assignmentProcedure δεν αντιπροσωπεύει ποτέ σκόπιμη
     // επιλογή χρήστη (δεν βγάζει νόημα να «κλειδώσει» κανείς το πεδίο άδειο) — συνήθως είναι
     // υπόλειμμα παλιού σφάλματος. Αν το ΚΗΜΔΗΣ βρίσκει τώρα πραγματική τιμή, την αφήνουμε να
     // περάσει αντί να επαναφέρουμε το κενό σε κάθε ανανέωση επ' άπειρον.
-    if (fieldKey === 'assignmentProcedure' && override.value === '' && incoming) {
-      delete nextFieldOverrides[fieldKey];
+    if (applyKey === 'assignmentProcedure' && override.value === '' && incoming) {
+      delete nextFieldOverrides[applyKey];
       staleOverridesDropped = true;
       return;
     }
-    if (!valuesEqual(fieldKey, incoming, override.value)) {
+    if (!valuesEqual(applyKey, incoming, override.value)) {
       protectedCount += 1;
-      const rowParsed = parseContractRowFieldKey(fieldKey);
+      const rowParsed = parseContractRowFieldKey(applyKey);
       const label = override.label
-        || KHMDHS_OVERRIDE_FIELD_LABELS[fieldKey]
-        || (rowParsed ? (KHMDHS_CONTRACT_ROW_FIELD_LABELS[rowParsed.field] || fieldKey) : fieldKey);
+        || KHMDHS_OVERRIDE_FIELD_LABELS[applyKey]
+        || (rowParsed ? (KHMDHS_CONTRACT_ROW_FIELD_LABELS[rowParsed.field] || applyKey) : applyKey);
       protectedFields.push({
-        fieldKey,
+        fieldKey: applyKey,
         label,
         keptValue: String(override.value ?? ''),
         khmdhsValue: String(incoming ?? ''),
       });
     }
-    next = applyScalarOverrideToForm(next, fieldKey, override.value);
+    next = applyScalarOverrideToForm(next, applyKey, override.value);
   });
 
-  if (staleOverridesDropped) {
-    next = { ...next, khmdhsUserEdits: { ...edits, fieldOverrides: nextFieldOverrides } };
+  if (staleOverridesDropped || overridesRemapped) {
+    next = { ...next, khmdhsUserEdits: { ...ensureKhmdhsUserEdits(next), fieldOverrides: nextFieldOverrides } };
   }
 
   return { form: next, protectedCount, protectedFields };

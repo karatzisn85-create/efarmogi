@@ -16,6 +16,29 @@ function formatStoredContractAmount(storedAmount) {
   return s.includes('€') ? s : `${s} € (με ΦΠΑ)`;
 }
 
+function formatStoredDateLabel(value) {
+  return formatKhmdhsDateOnly(value);
+}
+
+function buildStoredVersusSnapshotDateRows({
+  snapshotValue,
+  storedValue,
+  snapshotLabel,
+  manualLabel,
+  khmdhsLabel,
+}) {
+  const snapLabel = formatStoredDateLabel(snapshotValue);
+  const storedLabel = formatStoredDateLabel(storedValue);
+  if (storedLabel && storedLabel !== snapLabel) {
+    return [
+      { label: manualLabel, value: storedLabel, highlight: true },
+      ...(snapLabel ? [{ label: khmdhsLabel, value: snapLabel, highlight: false }] : []),
+    ];
+  }
+  if (snapLabel) return [{ label: snapshotLabel, value: snapLabel, highlight: true }];
+  return [];
+}
+
 function storedAmountDiffersFromSnapshotGross(storedAmount, snapshotGross) {
   const stored = String(storedAmount || '').trim();
   if (!stored || snapshotGross == null) return !!stored;
@@ -33,7 +56,12 @@ export function pickKhmdhsContractSnapshot(snapshot) {
   return snapshot;
 }
 
-export function buildKhmdhsContractDisplayGroups(snapshot, { storedAmount = '', symvChainPlan = null } = {}) {
+export function buildKhmdhsContractDisplayGroups(snapshot, {
+  storedAmount = '',
+  storedDate = '',
+  storedEndDate = '',
+  symvChainPlan = null,
+} = {}) {
   const snap = pickKhmdhsContractSnapshot(snapshot);
   if (!snap) return [];
 
@@ -54,9 +82,23 @@ export function buildKhmdhsContractDisplayGroups(snapshot, { storedAmount = '', 
   ]);
 
   const dates = mkRows([
-    { label: 'Ημ. υπογραφής', value: formatKhmdhsDateOnly(snap.contractSignedDate), highlight: true },
+    ...buildStoredVersusSnapshotDateRows({
+      snapshotValue: snap.contractSignedDate,
+      storedValue: storedDate,
+      snapshotLabel: 'Ημ. υπογραφής',
+      manualLabel: 'Ημ. υπογραφής (καταχωρημένη στο υποέργο)',
+      khmdhsLabel: 'Ημ. υπογραφής από ΚΗΜΔΗΣ',
+    }),
     { label: 'Ημ. έναρξης', value: formatKhmdhsDateOnly(snap.startDate) },
-    { label: 'Ημ. λήξης', value: snap.noEndDate ? 'Χωρίς ημερομηνία λήξης' : formatKhmdhsDateOnly(snap.endDate) },
+    ...(snap.noEndDate
+      ? [{ label: 'Ημ. λήξης', value: 'Χωρίς ημερομηνία λήξης', highlight: true }]
+      : buildStoredVersusSnapshotDateRows({
+        snapshotValue: snap.endDate,
+        storedValue: storedEndDate,
+        snapshotLabel: 'Ημ. λήξης',
+        manualLabel: 'Ημ. λήξης (καταχωρημένη στο υποέργο)',
+        khmdhsLabel: 'Ημ. λήξης από ΚΗΜΔΗΣ',
+      })),
     { label: 'Ημ. καταχώρισης ΚΗΜΔΗΣ', value: formatKhmdhsDateOnly(snap.submissionDate) },
     { label: 'Τελευταία ενημέρωση', value: formatKhmdhsDateOnly(snap.lastUpdateDate) },
     ...(snap.cancelled ? [
@@ -204,7 +246,7 @@ export function buildKhmdhsContractChainHistoryGroup(chainHistory) {
   };
 }
 
-export function buildKhmdhsContractCardSummary(snapshot, { storedAmount = '' } = {}) {
+export function buildKhmdhsContractCardSummary(snapshot, { storedAmount = '', storedDate = '' } = {}) {
   const snap = pickKhmdhsContractSnapshot(snapshot);
   if (!snap) return null;
   const stored = String(storedAmount || '').trim();
@@ -217,12 +259,17 @@ export function buildKhmdhsContractCardSummary(snapshot, { storedAmount = '' } =
   const amount = (stored && storedAmountDiffersFromSnapshotGross(stored, gross))
     ? formatStoredContractAmount(stored).replace(/\s*\(με ΦΠΑ\)\s*$/i, '')
     : (khmdhsAmount || (stored ? formatStoredContractAmount(stored).replace(/\s*\(με ΦΠΑ\)\s*$/i, '') : ''));
+  const snapSigned = formatKhmdhsDateOnly(snap.contractSignedDate);
+  const storedSigned = formatKhmdhsDateOnly(storedDate);
+  const signedDate = (storedSigned && storedSigned !== snapSigned)
+    ? storedSigned
+    : (snapSigned || storedSigned);
   return {
     adam: snap.referenceNumber || '',
     title: snap.title || '',
     contractor: snap.anadoxosName || '',
     amount,
-    signedDate: formatKhmdhsDateOnly(snap.contractSignedDate),
+    signedDate,
     cancelled: !!snap.cancelled,
     amountSuppressed: !!snap.contractBudgetSuppressed,
   };

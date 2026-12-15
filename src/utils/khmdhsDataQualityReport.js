@@ -69,6 +69,40 @@ export function findSupplementaryRowIndex(formData, adam) {
   );
 }
 
+function contractRowIndexForReviewItem(formData, item) {
+  const adam = normalizeAdamForLookup(item?.contractAdam || '');
+  if (adam) {
+    const idx = (formData?.contracts || []).findIndex(
+      (c) => normalizeAdamForLookup(c?.khmdhsAdam) === adam
+    );
+    if (idx >= 0) return idx;
+  }
+  if (item?.contractIndex != null && formData?.contracts?.[item.contractIndex]) {
+    return item.contractIndex;
+  }
+  return null;
+}
+
+function readContractReviewField(formData, item, rowField, scalarField) {
+  const rowIndex = contractRowIndexForReviewItem(formData, item);
+  if (rowIndex != null) {
+    return String(formData.contracts[rowIndex]?.[rowField] || '').trim();
+  }
+  if (isMultipleContractsForm(formData?.implementationForm)) return '';
+  return String(formData?.[scalarField] || '').trim();
+}
+
+function patchContractReviewField(formData, item, rowField, scalarField, value) {
+  const rowIndex = contractRowIndexForReviewItem(formData, item);
+  if (rowIndex != null) {
+    const contracts = [...(formData.contracts || [])];
+    contracts[rowIndex] = { ...contracts[rowIndex], [rowField]: value };
+    return { contracts };
+  }
+  if (isMultipleContractsForm(formData?.implementationForm)) return null;
+  return { [scalarField]: value };
+}
+
 function readSupplementaryField(formData, item, fieldKey) {
   const rowKey = fieldKey === 'supplementaryAmount' ? 'amount' : 'date';
   if (item?.chainAdam) {
@@ -87,9 +121,21 @@ function patchSupplementaryField(formData, item, value) {
   const supp = [...(formData.supplementaryContracts || [])];
   let idx = item.chainAdam ? findSupplementaryRowIndex(formData, item.chainAdam) : -1;
   if (idx < 0 && item.supplementaryIndex != null) idx = item.supplementaryIndex;
-  if (idx < 0 || !supp[idx]) return null;
+  if (idx < 0 || !supp[idx]) {
+    const adam = String(item.chainAdam || '').trim();
+    if (!adam) return null;
+    supp.push({
+      date: '',
+      amount: '',
+      comments: '',
+      khmdhsAdam: adam,
+      khmdhsDerived: true,
+      [rowKey]: value,
+    });
+    return { supplementaryContracts: supp, hasSupplementaryContracts: true };
+  }
   supp[idx] = { ...supp[idx], [rowKey]: value };
-  return { supplementaryContracts: supp };
+  return { supplementaryContracts: supp, hasSupplementaryContracts: true };
 }
 
 function supplementaryChainAdam(item, formData) {
@@ -257,6 +303,10 @@ export function mergeDataQualityReviews(existing, incoming, {
       || item.fieldId === 'contractAmount'
       || item.fieldId === 'chainKindReview'
     ) {
+      // Η παράλληλη σύμβαση έχει ήδη δικό της δείκτη και ΑΔΑΜ.
+      // Αν μπει παντού ο δείκτης της ανάκτησης, δύο συμβάσεις μοιράζονται
+      // την ίδια επίλυση και το ποσό της μίας σβήνει το ποσό της άλλης.
+      if (item.contractIndex != null || item.contractAdam) return item;
       return { ...item, contractIndex };
     }
     return item;
@@ -565,16 +615,13 @@ export function getFormValueForReviewItem(formData, item) {
     return String(formData.contractProcessStartDate || '').trim();
   }
   if (fieldId === 'contractDate') {
-    if (contractIndex != null) {
-      return String(formData.contracts?.[contractIndex]?.date || '').trim();
-    }
-    return String(formData.contractDate || '').trim();
+    return readContractReviewField(formData, item, 'date', 'contractDate');
   }
   if (fieldId === 'contractAmount') {
-    if (contractIndex != null) {
-      return String(formData.contracts?.[contractIndex]?.amount || '').trim();
-    }
-    return String(formData.contractAmount || '').trim();
+    return readContractReviewField(formData, item, 'amount', 'contractAmount');
+  }
+  if (fieldId === 'contractEndDate') {
+    return readContractReviewField(formData, item, 'contractEndDate', 'contractEndDate');
   }
   if (fieldId === 'supplementaryAmount') {
     return readSupplementaryField(formData, item, 'supplementaryAmount');
@@ -1100,28 +1147,19 @@ export function buildReviewFieldPatch(formData, item, explicitValue) {
     : parseReviewDisplayValue(item);
   if (!value || !item) return null;
   if (item.fieldId === 'chainKindReview') return {};
-  const { fieldId, contractIndex, supplementaryIndex } = item;
+  const { fieldId } = item;
 
   if (fieldId === 'projectBudget') return { projectBudget: value };
   if (fieldId === 'contractProcessStartDate') return { contractProcessStartDate: value };
   if (fieldId === 'assignmentProcedure') return { assignmentProcedure: value };
   if (fieldId === 'contractDate') {
-    if (contractIndex != null) {
-      const contracts = [...(formData.contracts || [])];
-      if (!contracts[contractIndex]) return null;
-      contracts[contractIndex] = { ...contracts[contractIndex], date: value };
-      return { contracts };
-    }
-    return { contractDate: value };
+    return patchContractReviewField(formData, item, 'date', 'contractDate', value);
   }
   if (fieldId === 'contractAmount') {
-    if (contractIndex != null) {
-      const contracts = [...(formData.contracts || [])];
-      if (!contracts[contractIndex]) return null;
-      contracts[contractIndex] = { ...contracts[contractIndex], amount: value };
-      return { contracts };
-    }
-    return { contractAmount: value };
+    return patchContractReviewField(formData, item, 'amount', 'contractAmount', value);
+  }
+  if (fieldId === 'contractEndDate') {
+    return patchContractReviewField(formData, item, 'contractEndDate', 'contractEndDate', value);
   }
   if (fieldId === 'supplementaryDate' || fieldId === 'supplementaryAmount') {
     return patchSupplementaryField(formData, item, value);
@@ -1151,9 +1189,9 @@ export function syncKhmdhsCompleteReviewFieldsToForm(formData) {
   let changed = false;
   const multi = Array.isArray(draft.contracts) && draft.contracts.length > 0;
 
-  const applyValue = (fieldId, contractIndex, value) => {
+  const applyValue = (fieldId, contractIndex, value, sourceItem = null) => {
     if (value == null || value === '') return;
-    const patch = buildReviewFieldPatch(draft, {
+    const patch = buildReviewFieldPatch(draft, sourceItem || {
       fieldId,
       contractIndex: contractIndex ?? null,
     }, value);
@@ -1169,15 +1207,11 @@ export function syncKhmdhsCompleteReviewFieldsToForm(formData) {
     if (!parsed) return;
 
     if (item.fieldId === 'contractAmount') {
-      const empty = item.contractIndex != null
-        ? !String(draft.contracts?.[item.contractIndex]?.amount || '').trim()
-        : !String(draft.contractAmount || '').trim();
-      if (empty) applyValue('contractAmount', item.contractIndex, parsed);
+      const empty = !readContractReviewField(draft, item, 'amount', 'contractAmount');
+      if (empty) applyValue('contractAmount', item.contractIndex, parsed, item);
     } else if (item.fieldId === 'contractDate') {
-      const empty = item.contractIndex != null
-        ? !String(draft.contracts?.[item.contractIndex]?.date || '').trim()
-        : !String(draft.contractDate || '').trim();
-      if (empty) applyValue('contractDate', item.contractIndex, parsed);
+      const empty = !readContractReviewField(draft, item, 'date', 'contractDate');
+      if (empty) applyValue('contractDate', item.contractIndex, parsed, item);
     } else if (item.fieldId === 'projectBudget' && !String(draft.projectBudget || '').trim()) {
       applyValue('projectBudget', null, parsed);
     } else if (item.fieldId === 'assignmentProcedure' && !String(draft.assignmentProcedure || '').trim()) {
@@ -1209,14 +1243,17 @@ export function syncKhmdhsCompleteReviewFieldsToForm(formData) {
 
 export function reviewItemToOverrideFieldKey(formData, item) {
   if (!item?.fieldId) return null;
-  const { fieldId, contractIndex } = item;
-  if (fieldId === 'contractAmount') {
-    if (contractIndex != null) return contractRowFieldKey(contractIndex, 'amount');
-    return 'contractAmount';
-  }
-  if (fieldId === 'contractDate') {
-    if (contractIndex != null) return contractRowFieldKey(contractIndex, 'date');
-    return 'contractDate';
+  const { fieldId } = item;
+  if (fieldId === 'contractAmount' || fieldId === 'contractDate' || fieldId === 'contractEndDate') {
+    const rowField = fieldId === 'contractAmount'
+      ? 'amount'
+      : fieldId === 'contractDate'
+        ? 'date'
+        : 'contractEndDate';
+    const rowIndex = contractRowIndexForReviewItem(formData, item);
+    if (rowIndex != null) return contractRowFieldKey(rowIndex, rowField);
+    if (isMultipleContractsForm(formData?.implementationForm)) return null;
+    return fieldId;
   }
   if (fieldId === 'projectBudget') return 'projectBudget';
   if (fieldId === 'assignmentProcedure') return 'assignmentProcedure';
@@ -1234,14 +1271,24 @@ export function reviewItemToOverrideFieldKey(formData, item) {
   return null;
 }
 
-/** Το ποσό σύμβασης δεν αντικαθίσταται από επανυπολογισμό αλυσίδας αν το έχει ορίσει ο χρήστης. */
-export function isContractAmountUserProtected(form, review, contractIndex = null) {
-  const fieldKey = contractIndex != null
-    ? contractRowFieldKey(contractIndex, 'amount')
-    : 'contractAmount';
+/**
+ * Ημερομηνία, ποσό ή λήξη που όρισε ο χρήστης δεν αντικαθίσταται
+ * από επανυπολογισμό αλυσίδας.
+ */
+export function isKhmdhsContractFieldUserProtected(form, review, fieldId, contractIndex = null) {
+  const rowField = fieldId === 'contractAmount'
+    ? 'amount'
+    : fieldId === 'contractDate'
+      ? 'date'
+      : fieldId === 'contractEndDate'
+        ? 'contractEndDate'
+        : null;
+  const fieldKey = contractIndex != null && rowField
+    ? contractRowFieldKey(contractIndex, rowField)
+    : fieldId;
   if (hasFieldOverride(form, fieldKey)) return true;
 
-  const item = getReviewItem(review, 'contractAmount', contractIndex, null);
+  const item = getReviewItem(review, fieldId, contractIndex, null);
   if (!item) return false;
   const resolution = review?.resolutions?.[reviewItemKey(item)];
   if (!resolution?.value || !String(resolution.value).trim()) return false;
@@ -1252,6 +1299,11 @@ export function isContractAmountUserProtected(form, review, contractIndex = null
   }
   return normalizeReviewFieldValue(item, resolution.value)
     !== normalizeReviewFieldValue(item, suggested);
+}
+
+/** Το ποσό σύμβασης δεν αντικαθίσταται από επανυπολογισμό αλυσίδας αν το έχει ορίσει ο χρήστης. */
+export function isContractAmountUserProtected(form, review, contractIndex = null) {
+  return isKhmdhsContractFieldUserProtected(form, review, 'contractAmount', contractIndex);
 }
 
 function formatRegistryPaymentLinkLabel(baseLabel, amount) {

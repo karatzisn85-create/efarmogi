@@ -420,6 +420,8 @@ export function getKhmdhsDisplayEntries(project) {
         ),
         roleLabel: c?.khmdhsContractRoleLabel || '',
         storedAmount: resolveStoredContractAmount(project, c?.amount),
+        storedDate: String(c?.date || '').trim(),
+        storedEndDate: String(c?.contractEndDate || '').trim(),
       }))
       .filter((e) => e.adam || e.snapshot);
   }
@@ -442,6 +444,8 @@ export function getKhmdhsDisplayEntries(project) {
       ),
       roleLabel: project.khmdhsContractRoleLabel || '',
       storedAmount: resolveStoredContractAmount(project, project.contractAmount),
+      storedDate: String(project.contractDate || '').trim(),
+      storedEndDate: String(project.contractEndDate || '').trim(),
     }
   ];
 }

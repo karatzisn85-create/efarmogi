@@ -119,6 +119,38 @@ describe('khmdhs phase L3 review persistence on re-fetch', () => {
     expect(merged.items.some((i) => i.contractIndex === 1 && i.fieldId === 'contractAmount')).toBe(true);
   });
 
+  test('παράλληλες συμβάσεις δεν κολλάνε στον δείκτη της ανάκτησης', () => {
+    const prev = {
+      items: [],
+      resolutions: {
+        'contractAmount::0': { value: '10.000,00', source: 'user_manual' },
+        'contractAmount::1': { value: '20.000,00', source: 'user_manual' },
+      },
+      resolutionHistory: [],
+      acknowledgedFieldIds: [],
+    };
+    const incoming = {
+      items: [
+        { fieldId: 'contractAmount', contractIndex: 0, contractAdam: '24SYMV000000001', status: 'missing' },
+        { fieldId: 'contractAmount', contractIndex: 1, contractAdam: '24SYMV000000002', status: 'missing' },
+      ],
+    };
+    const form = {
+      implementationForm: 'Πολλές Συμβάσεις',
+      contracts: [
+        { khmdhsAdam: '24SYMV000000001' },
+        { khmdhsAdam: '24SYMV000000002' },
+      ],
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+    };
+    const merged = mergeKhmdhsReviewAfterFetch(prev, incoming, form, { contractIndex: 1 });
+    const amounts = merged.items.filter((i) => i.fieldId === 'contractAmount');
+    expect(amounts.map((i) => i.contractIndex)).toEqual([0, 1]);
+    expect(amounts.map((i) => i.contractAdam)).toEqual(['24SYMV000000001', '24SYMV000000002']);
+    expect(merged.resolutions['contractAmount::0']?.value).toBe('10.000,00');
+    expect(merged.resolutions['contractAmount::1']?.value).toBe('20.000,00');
+  });
+
   test('excluded ADAM not reintroduced in review items', () => {
     const form = {
       ...formWithChain,

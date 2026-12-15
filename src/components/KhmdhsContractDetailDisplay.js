@@ -43,18 +43,26 @@ export default function KhmdhsContractDetailDisplay({
   );
 
   const groups = useMemo(() => {
-    const displayOpts = { storedAmount: entry?.storedAmount || '', symvChainPlan };
+    const displayOpts = {
+      storedAmount: entry?.storedAmount || '',
+      storedDate: entry?.storedDate || '',
+      storedEndDate: entry?.storedEndDate || '',
+      symvChainPlan,
+    };
     const base = buildKhmdhsContractDisplayGroups(snapshot, displayOpts);
     const chainGroup = buildKhmdhsContractChainHistoryGroup(entry?.chainHistory);
     const amendGroup = chainGroup
       ? null
       : buildKhmdhsAmendmentsDisplayGroup(entry?.amendments);
     return [...base, chainGroup, amendGroup].filter(Boolean);
-  }, [snapshot, entry?.chainHistory, entry?.amendments, entry?.storedAmount, symvChainPlan]);
+  }, [snapshot, entry?.chainHistory, entry?.amendments, entry?.storedAmount, entry?.storedDate, entry?.storedEndDate, symvChainPlan]);
 
   const summary = useMemo(
-    () => buildKhmdhsContractCardSummary(snapshot, { storedAmount: entry?.storedAmount || '' }),
-    [snapshot, entry?.storedAmount]
+    () => buildKhmdhsContractCardSummary(snapshot, {
+      storedAmount: entry?.storedAmount || '',
+      storedDate: entry?.storedDate || '',
+    }),
+    [snapshot, entry?.storedAmount, entry?.storedDate]
   );
 
   const adam = String(entry?.adam || snapshot?.referenceNumber || '').trim();

@@ -10,12 +10,13 @@ import { normalizeAmountForCompare } from './projectFormPhases';
 import { prepareFormForInferredImplementationForm } from './khmdhsImplementationFormInference';
 import { migrateKhmdhsSingleToMultiForm } from './khmdhsImplementationFormMigration';
 import { suggestProjectStatusAfterKhmdhsChain } from './khmdhsAdamGuidance';
-import { mergeKhmdhsSupplementaryIntoForm } from './khmdhsChainDerivedFields';
+import { mergeKhmdhsSupplementaryIntoForm, supplementaryDerivedRowHasUserOverride } from './khmdhsChainDerivedFields';
 import { syncChainHistoryWithReview } from './khmdhsChainFormAccess';
 import {
   mergeKhmdhsReviewAfterFetch,
   reconcileReviewState,
   isContractAmountUserProtected,
+  isKhmdhsContractFieldUserProtected,
 } from './khmdhsDataQualityReport';
 import { applyUserEditsAfterKhmdhsFetch } from './khmdhsFieldOverrides';
 import { computeChainCharacterizationEffects } from './khmdhsChainActions';
@@ -51,6 +52,18 @@ function sanitizeAdamInput(value) {
 
 function createEmptyContractRow() {
   return { date: '', amount: '', apeAmount: '', comments: '', ...emptyKhmdhsOnContract() };
+}
+
+function keepProtectedOrIncoming(protectedByUser, previous, incoming) {
+  if (protectedByUser) return String(previous || '');
+  const next = String(incoming || '').trim();
+  return next || String(previous || '');
+}
+
+function keepProtectedAmount(protectedByUser, previous, incoming, suppressed) {
+  if (protectedByUser) return String(previous || '');
+  if (suppressed) return '';
+  return keepProtectedOrIncoming(false, previous, incoming);
 }
 
 function applyApeFromChain(currentApe, suggestedApe) {
@@ -468,18 +481,22 @@ export function applyChainCharacterizationToForm(form, review, { fullRecompute =
       derivedSupp = eff.supplementaryContracts;
       const patch = {};
       const preserveAmount = isContractAmountUserProtected(form, review, null);
+      const preserveDate = isKhmdhsContractFieldUserProtected(form, review, 'contractDate', null);
+      const preserveEnd = isKhmdhsContractFieldUserProtected(form, review, 'contractEndDate', null);
       if ((fullRecompute || eff.correctedAmount) && eff.contractAmount && !preserveAmount) {
         patch.contractAmount = eff.contractAmount;
       }
-      if ((fullRecompute || eff.correctedDate) && eff.contractDate) {
+      if ((fullRecompute || eff.correctedDate) && eff.contractDate && !preserveDate) {
         patch.contractDate = eff.contractDate;
       }
-      if (fullRecompute) {
-        patch.contractEndDate = eff.contractDeadline
-          ? String(eff.contractDeadline).slice(0, 10)
-          : '';
-      } else if (eff.contractDeadline) {
-        patch.contractEndDate = String(eff.contractDeadline).slice(0, 10);
+      if (!preserveEnd) {
+        if (fullRecompute) {
+          patch.contractEndDate = eff.contractDeadline
+            ? String(eff.contractDeadline).slice(0, 10)
+            : '';
+        } else if (eff.contractDeadline) {
+          patch.contractEndDate = String(eff.contractDeadline).slice(0, 10);
+        }
       }
       nextForm = { ...form, ...patch };
     }
@@ -498,13 +515,15 @@ export function applyChainCharacterizationToForm(form, review, { fullRecompute =
       let date = row.date;
       let contractEndDate = row.contractEndDate || '';
       const preserveAmount = isContractAmountUserProtected(form, review, contractIdx);
+      const preserveDate = isKhmdhsContractFieldUserProtected(form, review, 'contractDate', contractIdx);
+      const preserveEnd = isKhmdhsContractFieldUserProtected(form, review, 'contractEndDate', contractIdx);
       if ((fullRecompute || eff.correctedAmount) && !preserveAmount) {
         amount = eff.contractAmount || amount;
       }
-      if (fullRecompute || eff.correctedDate) {
+      if ((fullRecompute || eff.correctedDate) && !preserveDate) {
         date = eff.contractDate || date;
       }
-      if (fullRecompute || eff.contractDeadline) {
+      if (!preserveEnd && (fullRecompute || eff.contractDeadline)) {
         contractEndDate = eff.contractDeadline
           ? String(eff.contractDeadline).slice(0, 10)
           : (fullRecompute ? '' : contractEndDate);
@@ -514,7 +533,22 @@ export function applyChainCharacterizationToForm(form, review, { fullRecompute =
     nextForm = { ...form, contracts };
   }
 
-  const supplementaryContracts = [...manualSupp, ...mergeDerivedSuppWithExisting(form, derivedSupp)];
+  const derivedAdams = new Set(
+    (derivedSupp || []).map((row) => sanitizeAdamInput(row?.khmdhsAdam)).filter(Boolean)
+  );
+  // Γραμμή που έγραψε ο υπάλληλος (π.χ. ημερομηνία συμπληρωματικής πριν τον
+  // χαρακτηρισμό) δεν πετιέται στο άνοιγμα, όσο η αλυσίδα δεν την ξαναβγάζει.
+  const keptUserDerived = (form.supplementaryContracts || []).filter((row) => {
+    if (!row?.khmdhsDerived) return false;
+    const adam = sanitizeAdamInput(row.khmdhsAdam);
+    if (!adam || derivedAdams.has(adam)) return false;
+    return !!(String(row.date || '').trim() || String(row.amount || '').trim());
+  });
+  const supplementaryContracts = [
+    ...manualSupp,
+    ...keptUserDerived,
+    ...mergeDerivedSuppWithExisting(form, derivedSupp),
+  ];
   return syncChainHistoryWithReview({
     ...nextForm,
     supplementaryContracts,
@@ -848,13 +882,23 @@ export function applyAdamChainResultStitch(prev, chainRes, {
       next.khmdhsContractSnapshot = block.snapshot;
       next.khmdhsContractFetchedAt = block.fetchedAt || '';
       next.khmdhsContractRoleLabel = block.roleLabel || next.khmdhsContractRoleLabel || '';
-      if (ff.contractDate) next.contractDate = ff.contractDate;
-      if (ff.contractEndDate) next.contractEndDate = ff.contractEndDate;
-      if (ff.contractAmount && !ff.contractAmountSuppressed) {
-        next.contractAmount = ff.contractAmount;
-      } else if (ff.contractAmountSuppressed) {
-        next.contractAmount = '';
+      if (
+        ff.contractDate
+        && !isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractDate', null)
+      ) {
+        next.contractDate = ff.contractDate;
       }
+      next.contractEndDate = keepProtectedOrIncoming(
+        isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractEndDate', null),
+        workingPrev.contractEndDate,
+        ff.contractEndDate
+      );
+      next.contractAmount = keepProtectedAmount(
+        isContractAmountUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, null),
+        workingPrev.contractAmount,
+        ff.contractAmount,
+        ff.contractAmountSuppressed
+      );
       // Ιστορικό: ενημέρωση όταν εφαρμόζουμε/ενημερώνουμε σύμβαση από αυτό το fetch
       if (Array.isArray(chainRes.contractChainHistory) && chainRes.contractChainHistory.length) {
         next.khmdhsContractChainHistory = chainRes.contractChainHistory;
@@ -1175,9 +1219,22 @@ export function applyAdamChainResultStitchMulti(prev, chainRes, {
         khmdhsContractSnapshot: chainRes.contract.snapshot,
         khmdhsContractFetchedAt: chainRes.contract.fetchedAt,
         khmdhsContractRoleLabel: chainRes.contract.roleLabel || prevRow.khmdhsContractRoleLabel || '',
-        date: ff.contractDate || prevRow.date || '',
-        amount: ff.contractAmountSuppressed ? '' : (ff.contractAmount || prevRow.amount || ''),
-        contractEndDate: ff.contractEndDate || snapEnd || prevRow.contractEndDate || '',
+        date: keepProtectedOrIncoming(
+          isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractDate', idx),
+          prevRow.date,
+          ff.contractDate
+        ),
+        amount: keepProtectedAmount(
+          isContractAmountUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, idx),
+          prevRow.amount,
+          ff.contractAmount,
+          ff.contractAmountSuppressed
+        ),
+        contractEndDate: keepProtectedOrIncoming(
+          isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractEndDate', idx),
+          prevRow.contractEndDate,
+          ff.contractEndDate || snapEnd
+        ),
         apeAmount: apeRes.ape,
         khmdhsContractChainHistory: Array.isArray(chainRes.contractChainHistory)
           && chainRes.contractChainHistory.length
@@ -1492,7 +1549,9 @@ export function applyAdamChainResult(prev, chainRes, {
       contractProcessStartDate: '',
       ...emptyLegacyApeFields(),
       hasSupplementaryContracts: false,
-      supplementaryContracts: (workingPrev.supplementaryContracts || []).filter((c) => !c?.khmdhsDerived),
+      supplementaryContracts: (workingPrev.supplementaryContracts || []).filter((c) => (
+        !c?.khmdhsDerived || supplementaryDerivedRowHasUserOverride(workingPrev, c)
+      )),
     };
 
     // Φάση Β: όταν η ανάκτηση είναι μερική, δεν αδειάζουμε στάδια που είχαμε ήδη σωστά.
@@ -1515,13 +1574,23 @@ export function applyAdamChainResult(prev, chainRes, {
       next.khmdhsContractRoleLabel = chainRes.contract.roleLabel || '';
       // Το ΚΗΜΔΗΣ υπερισχύει ΜΟΝΟ αν επιστρέφει πραγματική τιμή.
       // Αν δεν επιστρέψει, διατηρείται η χειροκίνητη καταχώριση του χρήστη.
-      if (ff.contractDate) next.contractDate = ff.contractDate;
-      if (ff.contractEndDate) next.contractEndDate = ff.contractEndDate;
-      if (ff.contractAmount && !ff.contractAmountSuppressed) {
-        next.contractAmount = ff.contractAmount;
-      } else if (ff.contractAmountSuppressed) {
-        next.contractAmount = '';
+      if (
+        ff.contractDate
+        && !isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractDate', null)
+      ) {
+        next.contractDate = ff.contractDate;
       }
+      next.contractEndDate = keepProtectedOrIncoming(
+        isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractEndDate', null),
+        workingPrev.contractEndDate,
+        ff.contractEndDate
+      );
+      next.contractAmount = keepProtectedAmount(
+        isContractAmountUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, null),
+        workingPrev.contractAmount,
+        ff.contractAmount,
+        ff.contractAmountSuppressed
+      );
       // Αν το ΚΗΜΔΗΣ δεν δίνει ούτε ημερομηνία ούτε ποσό, τα πεδία του χρήστη
       // (workingPrev.contractDate, workingPrev.contractAmount κ.λπ.) παραμένουν
       // από το ...workingPrev παραπάνω — χωρίς να χρειάζεται επιπλέον κώδικας.
@@ -1778,9 +1847,22 @@ export function applyAdamChainResult(prev, chainRes, {
       khmdhsContractSnapshot: chainRes.contract.snapshot,
       khmdhsContractFetchedAt: chainRes.contract.fetchedAt,
       khmdhsContractRoleLabel: chainRes.contract.roleLabel || '',
-      date: ff.contractDate || prevRow.date || '',
-      amount: ff.contractAmountSuppressed ? '' : (ff.contractAmount || prevRow.amount || ''),
-      contractEndDate: ff.contractEndDate || snapEnd || prevRow.contractEndDate || '',
+      date: keepProtectedOrIncoming(
+        isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractDate', idx),
+        prevRow.date,
+        ff.contractDate
+      ),
+      amount: keepProtectedAmount(
+        isContractAmountUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, idx),
+        prevRow.amount,
+        ff.contractAmount,
+        ff.contractAmountSuppressed
+      ),
+      contractEndDate: keepProtectedOrIncoming(
+        isKhmdhsContractFieldUserProtected(workingPrev, workingPrev.khmdhsDataQualityReview, 'contractEndDate', idx),
+        prevRow.contractEndDate,
+        ff.contractEndDate || snapEnd
+      ),
       apeAmount: apeRes.ape,
       khmdhsContractChainHistory: chainRes.contractChainHistory || [],
       khmdhsContractAmendments: chainRes.contractAmendments || [],

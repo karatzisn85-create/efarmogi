@@ -2990,7 +2990,7 @@ function ProjectForm({
       setChargeGreetingFirstChargeEligible(catalogChargeIdList(supervisorEngineerIds).length === 0);
 
       const { supervisor: _legacySupervisor, ...editingRest } = editingProject;
-      const loadedForm = mergeKhmdhsSupplementaryIntoForm(
+      const characterizedForm = mergeKhmdhsSupplementaryIntoForm(
         applyChainCharacterizationToForm({
         ...editingRest,
         // Σημείωση: ΔΕΝ μηδενίζουμε εδώ το assignmentProcedure ακόμη κι όταν το καλύπτει
@@ -3042,6 +3042,12 @@ function ProjectForm({
         khmdhsUserEdits: ensureKhmdhsUserEdits(editingProject),
         khmdhsAcknowledgedSituationIds: Array.isArray(editingProject.khmdhsAcknowledgedSituationIds) ? editingProject.khmdhsAcknowledgedSituationIds : [],
       }, editingProject.khmdhsDataQualityReview || null)
+      );
+      // Η αλυσίδα ξαναϋπολογίζει ημερομηνία/ποσό. Ό,τι έχει γράψει ο υπάλληλος
+      // επειδή το ΚΗΜΔΗΣ ήταν ελλιπές ή λάθος, ξαναμπαίνει από πάνω.
+      const { form: loadedForm } = applyUserEditsAfterKhmdhsFetch(
+        characterizedForm,
+        characterizedForm
       );
       const sanitizedLoadedForm = sanitizeLegacyApeCommentsPollution(
         stripOrphanKhmdhsSymvPlan(loadedForm)
@@ -3768,15 +3774,29 @@ function ProjectForm({
   };
 
   const handleAmountBlur = (field) => {
-    const currentValue = formData[field];
-    const formattedValue = formatAmountOnBlur(currentValue);
-    
-    if (formattedValue !== currentValue) {
-      setFormData(prev => ({
-        ...prev,
-        [field]: formattedValue
-      }));
-    }
+    setFormData((prev) => {
+      const currentValue = prev[field];
+      const formattedValue = formatAmountOnBlur(currentValue);
+      if (formattedValue === currentValue) return prev;
+      let next = { ...prev, [field]: formattedValue };
+      const hasKhmdhsContext = !!(
+        sanitizeAdamInput(prev.khmdhsAdam)
+        || sanitizeAdamInput(prev.khmdhsChainSeedAdam)
+        || sanitizeAdamInput(prev.khmdhsRequestAdam)
+      );
+      if (isTrackedKhmdhsScalarField(field) && hasKhmdhsContext) {
+        const edits = ensureKhmdhsUserEdits(prev);
+        const existing = edits.fieldOverrides[field];
+        next = recordKhmdhsFieldOverride(next, {
+          fieldKey: field,
+          label: KHMDHS_OVERRIDE_FIELD_LABELS[field],
+          newValue: formattedValue,
+          previousValue: currentValue,
+          khmdhsBaseline: existing?.khmdhsValue ?? currentValue,
+        });
+      }
+      return next;
+    });
   };
 
   const handleNoKACodeChange = (checked) => {
@@ -8239,6 +8259,22 @@ function ProjectForm({
                       </FormGroup>
                       ))
                     )}
+                    {!formKhmdhsHidesManualContractEndDate(formData) && (
+                      renderKhmdhsFieldAnchor('khmdhs-contract-end-date', (
+                      <FormGroup>
+                        <KhmdhsInlineField
+                          label="Ημερομηνία Λήξης"
+                          type="date"
+                          value={formData.contractEndDate || ''}
+                          locked={false}
+                          onChange={(v) => handleInputChange('contractEndDate', v)}
+                        />
+                        <FieldHint style={{ marginTop: '0.35rem' }}>
+                          Συμπληρώνετε όταν το ΚΗΜΔΗΣ δεν έχει ημερομηνία λήξης — χρειάζεται στο ημερολόγιο.
+                        </FieldHint>
+                      </FormGroup>
+                      ))
+                    )}
                     <FormGroup>
                       <Label>ΑΠΕ + Συμπληρωματικές</Label>
                       <FieldHint style={{ marginBottom: '0.35rem' }}>Δεν υπάρχει στο ΚΗΜΔΗΣ — συμπληρώνετε μόνοι σας.</FieldHint>
@@ -8338,7 +8374,7 @@ function ProjectForm({
                             !!sanitizeAdamInput(contract.khmdhsAdam) && !!contract.contractEndDate
                           )}
                           <FieldHint style={{ marginBottom: '0.35rem' }}>
-                            Από ΚΗΜΔΗΣ όταν υπάρχει ΑΔΑΜ — αλλιώς συμπληρώνετε χειροκίνητα για το ημερολόγιο.
+                            Συμπληρώνετε όταν το ΚΗΜΔΗΣ δεν έχει ημερομηνία λήξης — χρειάζεται στο ημερολόγιο.
                           </FieldHint>
                           <Input
                             type="date"

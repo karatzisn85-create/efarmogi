@@ -1021,6 +1021,7 @@ function buildParallelContractAmountItems(chainMeta, ctx) {
         message: `Προτάθηκε ${display} € από ${hint.sourceLabel || 'εντάλματα πληρωμής'}. Ελέγξτε με το συμφωνητικό — αν διορθώσετε το ποσό στη φόρμα, η τιμή σας αποθηκεύεται ως οριστική.`,
         manualFieldKey: 'contractAmount',
         contractIndex,
+        contractAdam: adam,
         section: SECTION.CONTRACT,
         sectionLabel: SECTION_LABELS[SECTION.CONTRACT],
         references: commonRefs,
@@ -1043,6 +1044,7 @@ function buildParallelContractAmountItems(chainMeta, ctx) {
       message: contractAmountSplitContractsMessage(siblings.length),
       manualFieldKey: 'contractAmount',
       contractIndex,
+      contractAdam: adam,
       section: SECTION.CONTRACT,
       sectionLabel: SECTION_LABELS[SECTION.CONTRACT],
       references: commonRefs,
@@ -1084,12 +1086,14 @@ function buildKhmdhsDataQualityReport(ctx = {}) {
     ...buildChainClassificationReviewItems(contractChainHistory),
   ].filter(Boolean);
 
-  const tagged = items.map((item) => ({
-    ...item,
-    contractIndex: item.fieldId === 'contractDate' || item.fieldId === 'contractAmount'
-      ? contractIndex
-      : item.contractIndex ?? null,
-  }));
+  const tagged = items.map((item) => {
+    if (item.fieldId !== 'contractDate' && item.fieldId !== 'contractAmount') return item;
+    // Οι παράλληλες συμβάσεις έχουν ήδη δικό τους δείκτη και ΑΔΑΜ.
+    // Αν τον αντικαταστήσουμε με τον (συχνά κενό) δείκτη της ανάκτησης,
+    // η χειροκίνητη ημερομηνία/ποσό γράφεται στη λάθος σύμβαση ή χάνεται.
+    if (item.contractIndex != null || item.contractAdam) return item;
+    return { ...item, contractIndex: contractIndex ?? null };
+  });
 
   const hasActionRequired = tagged.some(
     (item) => item.status === STATUS.NEEDS_REVIEW || item.status === STATUS.MISSING

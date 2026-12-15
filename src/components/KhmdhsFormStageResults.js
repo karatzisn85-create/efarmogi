@@ -115,7 +115,10 @@ function buildAwrdSummary(project, entry = null) {
 }
 
 function buildSymvSummary(entry, project, arrayIndex) {
-  const s = buildKhmdhsContractCardSummary(entry?.snapshot, { storedAmount: entry?.storedAmount || '' });
+  const s = buildKhmdhsContractCardSummary(entry?.snapshot, {
+    storedAmount: entry?.storedAmount || '',
+    storedDate: entry?.storedDate || '',
+  });
   const parts = [];
   if (s?.title) parts.push(s.title);
   if (s?.contractor) parts.push(s.contractor);

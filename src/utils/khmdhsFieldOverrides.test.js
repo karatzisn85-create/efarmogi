@@ -65,3 +65,46 @@ describe('applyUserEditsAfterKhmdhsFetch — προστασία assignmentProced
     expect(form.khmdhsUserEdits.fieldOverrides.assignmentProcedure).toBeTruthy();
   });
 });
+
+describe('applyUserEditsAfterKhmdhsFetch — σειρά συμβάσεων', () => {
+  test('το χειροκίνητο ποσό μένει στη σύμβαση με τον ίδιο κωδικό όταν αλλάζει η σειρά', () => {
+    const prevForm = {
+      implementationForm: 'Πολλές Συμβάσεις',
+      contracts: [
+        { khmdhsAdam: '24SYMV000000002', amount: '15.000,00', date: '2024-03-15' },
+        { khmdhsAdam: '24SYMV000000001', amount: '', date: '' },
+      ],
+      khmdhsUserEdits: {
+        fieldOverrides: {
+          'contract:0:amount': {
+            value: '15.000,00',
+            khmdhsValue: '',
+            label: 'Ποσό σύμβασης (Σύμβαση 1)',
+          },
+          'contract:0:date': {
+            value: '2024-03-15',
+            khmdhsValue: '',
+            label: 'Ημερομηνία σύμβασης (Σύμβαση 1)',
+          },
+        },
+        excludedChainAdams: [],
+        journal: [],
+      },
+    };
+    const fetchedForm = {
+      implementationForm: 'Πολλές Συμβάσεις',
+      contracts: [
+        { khmdhsAdam: '24SYMV000000001', amount: '99.000,00', date: '2020-01-01' },
+        { khmdhsAdam: '24SYMV000000002', amount: '99.000,00', date: '2020-01-01' },
+      ],
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+    };
+    const { form } = applyUserEditsAfterKhmdhsFetch(prevForm, fetchedForm);
+    expect(form.contracts[0].amount).toBe('99.000,00');
+    expect(form.contracts[0].date).toBe('2020-01-01');
+    expect(form.contracts[1].amount).toBe('15.000,00');
+    expect(form.contracts[1].date).toBe('2024-03-15');
+    expect(form.khmdhsUserEdits.fieldOverrides['contract:1:amount']?.value).toBe('15.000,00');
+    expect(form.khmdhsUserEdits.fieldOverrides['contract:0:amount']).toBeUndefined();
+  });
+});

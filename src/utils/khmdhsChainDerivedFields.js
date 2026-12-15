@@ -106,12 +106,35 @@ function mergeDerivedByAdam(manualSupp, derivedFromChain) {
   return [...manualSupp, ...derivedByAdam.values()];
 }
 
+function normalizeSuppAdam(adam) {
+  return String(adam || '').trim().toUpperCase().replace(/\*+$/, '');
+}
+
+export function supplementaryDerivedRowHasUserOverride(form, row) {
+  if (!row?.khmdhsDerived) return false;
+  return hasFieldOverride(form, buildSupplementaryOverrideKey('date', row))
+    || hasFieldOverride(form, buildSupplementaryOverrideKey('amount', row));
+}
+
 export function mergeKhmdhsSupplementaryIntoForm(form) {
   if (form?.khmdhsSymvChainPlan?.items?.length) return form;
   const review = form?.khmdhsDataQualityReview || null;
   const manualSupp = (form.supplementaryContracts || []).filter((c) => !c?.khmdhsDerived);
   const derivedFromChain = collectDerivedSupplementaryContracts(form, review);
-  const supplementaryContracts = mergeDerivedByAdam(manualSupp, derivedFromChain);
+  const chainAdams = new Set(
+    derivedFromChain.map((row) => normalizeSuppAdam(row?.khmdhsAdam)).filter(Boolean)
+  );
+  // Ημερομηνία/ποσό που έγραψε ο υπάλληλος δεν πετιέται στο άνοιγμα,
+  // όταν η αλυσίδα δεν ξαναβγάζει τη γραμμή (κρίκος χωρίς χαρακτηρισμό).
+  const keptUserDerived = (form.supplementaryContracts || []).filter((row) => {
+    if (!supplementaryDerivedRowHasUserOverride(form, row)) return false;
+    const adam = normalizeSuppAdam(row?.khmdhsAdam);
+    return !!adam && !chainAdams.has(adam);
+  });
+  const supplementaryContracts = [
+    ...mergeDerivedByAdam(manualSupp, derivedFromChain),
+    ...keptUserDerived,
+  ];
   return {
     ...form,
     supplementaryContracts,
@@ -192,7 +215,9 @@ export function khmdhsCoversCoreContractFields(project) {
 function reviewAllowsHideField(review, fieldId, contractIndex = null) {
   if (!review?.items?.length) return true;
   const item = getReviewItem(review, fieldId, contractIndex);
-  if (!item) return true;
+  // Χωρίς δική του γραμμή στον έλεγχο, το πεδίο δεν είναι «πλήρες από ΚΗΜΔΗΣ».
+  // Αλλιώς, σε σπασμένη αλυσίδα, η ημερομηνία που έγραψε ο υπάλληλος εξαφανίζεται.
+  if (!item) return false;
   return item.status === KHMDHS_REVIEW_STATUS.COMPLETE;
 }
 
@@ -207,6 +232,10 @@ function formContractFieldEmpty(project, fieldKey, contractIndex = null) {
 export function formKhmdhsHidesManualContractDate(project, contractIndex = null) {
   if (!project) return false;
   if (formContractFieldEmpty(project, 'date', contractIndex)) return false;
+  if (hasFieldOverride(
+    project,
+    contractIndex != null ? `contract:${contractIndex}:date` : 'contractDate'
+  )) return false;
   const review = project.khmdhsDataQualityReview;
   if (review?.items?.length) {
     if (khmdhsFieldRequiresManualInput(review, 'contractDate', contractIndex, null, project)) {
@@ -226,6 +255,10 @@ export function formKhmdhsHidesManualContractDate(project, contractIndex = null)
 export function formKhmdhsHidesManualContractAmount(project, contractIndex = null) {
   if (!project) return false;
   if (formContractFieldEmpty(project, 'amount', contractIndex)) return false;
+  if (hasFieldOverride(
+    project,
+    contractIndex != null ? `contract:${contractIndex}:amount` : 'contractAmount'
+  )) return false;
   const review = project.khmdhsDataQualityReview;
   if (review?.items?.length) {
     if (khmdhsFieldRequiresManualInput(review, 'contractAmount', contractIndex, null, project)) {
@@ -277,21 +310,20 @@ export function formKhmdhsHidesManualProjectBudget(project) {
   return !!project.projectBudget;
 }
 
-/** Κρύβει ημερομηνία λήξης όταν προέρχεται από ΚΗΜΔΗΣ */
+/** Κρύβει ημερομηνία λήξης μόνο όταν την έδωσε το ΚΗΜΔΗΣ — όχι μόλις υπάρχει ΑΔΑΜ */
 export function formKhmdhsHidesManualContractEndDate(project, contractIndex = null) {
   if (!project) return false;
-  if (contractIndex != null) {
-    const row = project.contracts?.[contractIndex];
-    if (!row) return false;
-    const snap = row.khmdhsContractSnapshot;
-    if (snap?.noEndDate) return true;
-    if (row.contractEndDate && (snap?.endDate || row.khmdhsAdam)) return true;
-    return false;
-  }
-  const snap = project.khmdhsContractSnapshot;
+  const row = contractIndex != null ? project.contracts?.[contractIndex] : null;
+  if (contractIndex != null && !row) return false;
+  const overrideKey = contractIndex != null
+    ? `contract:${contractIndex}:contractEndDate`
+    : 'contractEndDate';
+  if (hasFieldOverride(project, overrideKey)) return false;
+  const endValue = contractIndex != null ? row?.contractEndDate : project.contractEndDate;
+  if (!String(endValue || '').trim()) return false;
+  const snap = contractIndex != null ? row?.khmdhsContractSnapshot : project.khmdhsContractSnapshot;
   if (snap?.noEndDate) return true;
-  if (project.contractEndDate && (snap?.endDate || project.khmdhsAdam)) return true;
-  return false;
+  return !!snap?.endDate;
 }
 
 /** Στη φόρμα: κρύβουμε χειροκίνητα πεδία σύμβασης όταν υπάρχουν πλήρη αποτελέσματα ΚΗΜΔΗΣ */
