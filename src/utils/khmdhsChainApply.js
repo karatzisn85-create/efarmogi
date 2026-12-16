@@ -3,7 +3,11 @@
  */
 import { isMultipleContractsForm, emptyKhmdhsOnContract, resolveStoredApeAmount } from './khmdhsFields';
 import { syncPreservedContractApeAmount, hasRealStoredContractApe, emptyLegacyApeFields, stripPhantomContractApeFromForm } from './khmdhsApeEntry';
-import { applyParallelContractAmountHints, resolveParallelContractSiblings } from './khmdhsParallelContractApply';
+import {
+  applyParallelContractAmountHints,
+  contractAmountOverrideAdams,
+  resolveParallelContractSiblings,
+} from './khmdhsParallelContractApply';
 import { shouldOfferSymvChainPlanner, resolveReusableSymvChainPlan, mergeStitchChainResForSymvPlan } from './khmdhsSymvChainPlanner';
 import { applySymvChainPlanToForm } from './khmdhsSymvChainApply';
 import { normalizeAmountForCompare } from './projectFormPhases';
@@ -536,13 +540,14 @@ export function applyChainCharacterizationToForm(form, review, { fullRecompute =
   const derivedAdams = new Set(
     (derivedSupp || []).map((row) => sanitizeAdamInput(row?.khmdhsAdam)).filter(Boolean)
   );
-  // Γραμμή που έγραψε ο υπάλληλος (π.χ. ημερομηνία συμπληρωματικής πριν τον
-  // χαρακτηρισμό) δεν πετιέται στο άνοιγμα, όσο η αλυσίδα δεν την ξαναβγάζει.
+  // Μόνο γραμμή που έγραψε ο υπάλληλος μένει, όταν η αλυσίδα δεν την ξαναβγάζει.
+  // Η μαζική ανανέωση δεν περνάει από το επόμενο καθάρισμα, οπότε ο κανόνας
+  // μπαίνει εδώ: χωρίς χειροκίνητη τιμή, η παλιά αυτόματη γραμμή φεύγει.
   const keptUserDerived = (form.supplementaryContracts || []).filter((row) => {
-    if (!row?.khmdhsDerived) return false;
+    if (!supplementaryDerivedRowHasUserOverride(form, row)) return false;
     const adam = sanitizeAdamInput(row.khmdhsAdam);
     if (!adam || derivedAdams.has(adam)) return false;
-    return !!(String(row.date || '').trim() || String(row.amount || '').trim());
+    return true;
   });
   const supplementaryContracts = [
     ...manualSupp,
@@ -1319,7 +1324,7 @@ export function applyAdamChainResultStitchMulti(prev, chainRes, {
   );
 
   next = applyChainCharacterizationToForm(next, next.khmdhsDataQualityReview);
-  next = applyParallelContractAmountHints(next, chainRes);
+  next = applyParallelContractAmountHints(next, chainRes, contractAmountOverrideAdams(prev));
   next = mergeKhmdhsSupplementaryIntoForm(next);
 
   const statusAutoUpdated = appliedSymvSnapshot
@@ -1948,7 +1953,7 @@ export function applyAdamChainResult(prev, chainRes, {
   };
   retainRelatedPaymentsOnForm(mergedForm);
   let nextForm = applyChainCharacterizationToForm(mergedForm, mergedForm.khmdhsDataQualityReview);
-  nextForm = applyParallelContractAmountHints(nextForm, chainRes);
+  nextForm = applyParallelContractAmountHints(nextForm, chainRes, contractAmountOverrideAdams(prev));
   nextForm = mergeKhmdhsSupplementaryIntoForm(nextForm);
   const resolvedAnchor = resolveBranchAnchorFromChain(chainRes, seedAdam, branchAnchor);
   nextForm = mergeBranchAnchorFields(nextForm, {

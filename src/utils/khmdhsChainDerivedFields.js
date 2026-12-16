@@ -215,9 +215,9 @@ export function khmdhsCoversCoreContractFields(project) {
 function reviewAllowsHideField(review, fieldId, contractIndex = null) {
   if (!review?.items?.length) return true;
   const item = getReviewItem(review, fieldId, contractIndex);
-  // Χωρίς δική του γραμμή στον έλεγχο, το πεδίο δεν είναι «πλήρες από ΚΗΜΔΗΣ».
-  // Αλλιώς, σε σπασμένη αλυσίδα, η ημερομηνία που έγραψε ο υπάλληλος εξαφανίζεται.
-  if (!item) return false;
+  // Χωρίς δική του γραμμή, το πεδίο δεν ζητιέται — όπως πριν τις χειροκίνητες διορθώσεις.
+  // Ό,τι έγραψε ο υπάλληλος μένει ορατό από τον έλεγχο χειροκίνητης τιμής, πιο πάνω.
+  if (!item) return true;
   return item.status === KHMDHS_REVIEW_STATUS.COMPLETE;
 }
 
@@ -274,7 +274,16 @@ export function formKhmdhsHidesManualContractAmount(project, contractIndex = nul
   return khmdhsCoversCoreContractFields(project) && !!project.contractAmount;
 }
 
-/** Κρύβει διαδικασία ανάθεσης μόνο αν αντιστοιχίστηκε πλήρως */
+/**
+ * Η διαδικασία ανάθεσης και η έναρξή της έρχονται από τη δημοσίευση.
+ * Όταν υπάρχει μόνο πρωτογενές, δεν υπάρχει γραμμή στον έλεγχο — δεν τις ζητάμε ακόμα.
+ */
+function noticeNotYetAvailableForField(project, review, fieldId) {
+  if (projectHasKhmdhsNoticeData(project)) return false;
+  return !getReviewItem(review, fieldId);
+}
+
+/** Κρύβει διαδικασία ανάθεσης μόνο αν αντιστοιχίστηκε πλήρως, ή αν δεν υπάρχει ακόμα δημοσίευση */
 export function formKhmdhsHidesManualAssignmentProcedure(project) {
   if (!project) return false;
   const review = project.khmdhsDataQualityReview;
@@ -282,12 +291,13 @@ export function formKhmdhsHidesManualAssignmentProcedure(project) {
     if (khmdhsFieldRequiresManualInput(review, 'assignmentProcedure', null, null, project)) {
       return false;
     }
+    if (noticeNotYetAvailableForField(project, review, 'assignmentProcedure')) return true;
     return reviewAllowsHideField(review, 'assignmentProcedure');
   }
   return khmdhsCoversAssignmentProcedureDisplay(project);
 }
 
-/** Κρύβει ημ. έναρξης διαδικασίας μόνο αν βρέθηκε πλήρως */
+/** Κρύβει ημ. έναρξης διαδικασίας μόνο αν βρέθηκε πλήρως, ή αν δεν υπάρχει ακόμα δημοσίευση */
 export function formKhmdhsHidesManualProcessStart(project) {
   if (!project) return false;
   const review = project.khmdhsDataQualityReview;
@@ -295,6 +305,7 @@ export function formKhmdhsHidesManualProcessStart(project) {
     if (khmdhsFieldRequiresManualInput(review, 'contractProcessStartDate', null, null, project)) {
       return false;
     }
+    if (noticeNotYetAvailableForField(project, review, 'contractProcessStartDate')) return true;
     return reviewAllowsHideField(review, 'contractProcessStartDate');
   }
   return khmdhsCoversContractProcessStart(project);

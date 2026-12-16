@@ -6,16 +6,21 @@ import {
   isContractAmountUserProtected,
   KHMDHS_REVIEW_STATUS,
   KHMDHS_RESOLUTION_SOURCE,
+  validateKhmdhsDataQualityReview,
 } from './khmdhsDataQualityReport';
 import { applyAdamChainResult, applyChainCharacterizationToForm } from './khmdhsChainApply';
 import { applyUserEditsAfterKhmdhsFetch } from './khmdhsFieldOverrides';
+import { ensureParallelMultiContractFromChainMeta } from './khmdhsParallelContractApply';
 import {
   buildKhmdhsContractCardSummary,
   buildKhmdhsContractDisplayGroups,
 } from './khmdhsContractDisplayFields';
 import {
+  formKhmdhsHidesManualAssignmentProcedure,
   formKhmdhsHidesManualContractDate,
   formKhmdhsHidesManualContractEndDate,
+  formKhmdhsHidesManualProcessStart,
+  formKhmdhsHidesManualProjectBudget,
   mergeKhmdhsSupplementaryIntoForm,
 } from './khmdhsChainDerivedFields';
 
@@ -207,26 +212,195 @@ describe('khmdhs review amount protection', () => {
     ]);
   });
 
-  test('η ημερομηνία που γέμισε ο υπάλληλος μένει ορατή όταν ο έλεγχος δεν έχει γραμμή ημερομηνίας', () => {
-    const project = {
+  test('ημερομηνία από ΚΗΜΔΗΣ χωρίς γραμμή ελέγχου κλείνει, η χειροκίνητη μένει ανοιχτή', () => {
+    const review = {
+      items: [{
+        fieldId: 'contractAmount',
+        contractIndex: 0,
+        contractAdam: '24SYMV000000001',
+        status: KHMDHS_REVIEW_STATUS.MISSING,
+      }],
+    };
+    const fromKhmdhs = {
       implementationForm: 'Πολλές Συμβάσεις',
+      contracts: [
+        { khmdhsAdam: '24SYMV000000001', date: '2020-01-01', amount: '' },
+      ],
+      khmdhsDataQualityReview: review,
+    };
+    expect(formKhmdhsHidesManualContractDate(fromKhmdhs, 0)).toBe(true);
+    const typed = {
+      ...fromKhmdhs,
       contracts: [
         { khmdhsAdam: '24SYMV000000001', date: '2024-03-15', amount: '' },
       ],
+      khmdhsUserEdits: {
+        fieldOverrides: {
+          'contract:0:date': { value: '2024-03-15', khmdhsValue: '2020-01-01', label: 'Ημερομηνία' },
+        },
+      },
+    };
+    expect(formKhmdhsHidesManualContractDate(typed, 0)).toBe(false);
+  });
+
+  test('χωρίς γραμμή προϋπολογισμού το πεδίο δεν ανοίγει στην κανονική ανάκτηση', () => {
+    const project = {
+      projectBudget: '',
       khmdhsDataQualityReview: {
         items: [{
           fieldId: 'contractAmount',
-          contractIndex: 0,
-          contractAdam: '24SYMV000000001',
-          status: KHMDHS_REVIEW_STATUS.MISSING,
+          status: KHMDHS_REVIEW_STATUS.COMPLETE,
+          displayValue: '10.000,00 €',
         }],
       },
     };
-    expect(formKhmdhsHidesManualContractDate(project, 0)).toBe(false);
+    expect(formKhmdhsHidesManualProjectBudget(project)).toBe(true);
   });
 
-  test('η ημερομηνία συμπληρωματικής μένει και όταν η αλυσίδα δεν την ξαναβγάζει', () => {
-    const form = {
+  test('με μόνο πρωτογενές δεν ζητιέται διαδικασία ανάθεσης ούτε έναρξη διαδικασίας', () => {
+    const project = {
+      projectStatus: 'ΣΕ ΔΙΑΔΙΚΑΣΙΑ ΣΥΝΑΨΗΣ ΣΥΜΒΑΣΗΣ',
+      assignmentProcedure: '',
+      contractProcessStartDate: '',
+      khmdhsNoticeAdam: '',
+      khmdhsNoticeSnapshot: null,
+      khmdhsRequestAdam: '24REQ000000001',
+      khmdhsDataQualityReview: {
+        items: [{
+          fieldId: 'projectBudget',
+          status: KHMDHS_REVIEW_STATUS.COMPLETE,
+          displayValue: '10.000,00 €',
+        }],
+      },
+    };
+    expect(formKhmdhsHidesManualAssignmentProcedure(project)).toBe(true);
+    expect(formKhmdhsHidesManualProcessStart(project)).toBe(true);
+  });
+
+  test('όταν η δημοσίευση δεν αντιστοιχίζεται, η διαδικασία ανάθεσης μένει να συμπληρωθεί', () => {
+    const project = {
+      khmdhsNoticeAdam: '24PROC000000001',
+      khmdhsNoticeSnapshot: { title: 'Προκήρυξη', referenceNumber: '24PROC000000001' },
+      assignmentProcedure: '',
+      khmdhsDataQualityReview: {
+        items: [{
+          fieldId: 'assignmentProcedure',
+          status: KHMDHS_REVIEW_STATUS.MISSING,
+          displayValue: '',
+        }],
+      },
+    };
+    expect(formKhmdhsHidesManualAssignmentProcedure(project)).toBe(false);
+  });
+
+  test('ανάκτηση μόνο πρωτογενούς δεν ζητά διαδικασία, και η προκήρυξη τη συμπληρώνει μετά', () => {
+    const requestOnlyReport = buildKhmdhsDataQualityReport({
+      request: {
+        adam: '24REQ000000001',
+        snapshot: {
+          title: 'Πρωτογενές',
+          referenceNumber: '24REQ000000001',
+          totalCostWithVAT: 10000,
+        },
+      },
+      notice: null,
+      contract: null,
+      primaryRecord: null,
+      payments: [],
+      contractChainHistory: [],
+    });
+    expect(requestOnlyReport.items.map((item) => item.fieldId)).not.toContain('assignmentProcedure');
+    expect(requestOnlyReport.items.map((item) => item.fieldId)).not.toContain('contractProcessStartDate');
+
+    const prev = {
+      projectStatus: 'ΣΕ ΔΙΑΔΙΚΑΣΙΑ ΣΥΝΑΨΗΣ ΣΥΜΒΑΣΗΣ',
+      implementationForm: 'Μια Σύμβαση',
+      assignmentProcedure: '',
+      contractProcessStartDate: '',
+      khmdhsNoticeAdam: '',
+      khmdhsNoticeSnapshot: null,
+    };
+    const { form } = applyAdamChainResult(prev, {
+      success: true,
+      request: {
+        adam: '24REQ000000001',
+        snapshot: {
+          title: 'Πρωτογενές',
+          referenceNumber: '24REQ000000001',
+          totalCostWithVAT: 10000,
+        },
+        fetchedAt: '2026-12-16T00:00:00.000Z',
+      },
+      notice: null,
+      contract: null,
+      dataQualityReport: requestOnlyReport,
+      contractChainHistory: [],
+    }, { seedAdam: '24REQ000000001' });
+
+    expect(form.projectStatus).toBe('ΣΕ ΔΙΑΔΙΚΑΣΙΑ ΣΥΝΑΨΗΣ ΣΥΜΒΑΣΗΣ');
+    expect(form.assignmentProcedure).toBe('');
+    expect(form.contractProcessStartDate).toBe('');
+    expect(formKhmdhsHidesManualAssignmentProcedure(form)).toBe(true);
+    expect(formKhmdhsHidesManualProcessStart(form)).toBe(true);
+    const reviewErrors = validateKhmdhsDataQualityReview(form);
+    expect(reviewErrors.assignmentProcedure).toBeUndefined();
+    expect(reviewErrors.contractProcessStartDate).toBeUndefined();
+
+    const noticeReport = buildKhmdhsDataQualityReport({
+      request: {
+        adam: '24REQ000000001',
+        snapshot: {
+          title: 'Πρωτογενές',
+          referenceNumber: '24REQ000000001',
+          totalCostWithVAT: 10000,
+        },
+      },
+      notice: {
+        adam: '24PROC000000001',
+        snapshot: {
+          title: 'Προκήρυξη',
+          referenceNumber: '24PROC000000001',
+          noticeType: 'Προκήρυξη',
+        },
+      },
+      mappedProcedure: 'ΑΝΟΙΚΤΟΣ ΔΙΑΓΩΝΙΣΜΟΣ',
+      noticeProcessStart: '2024-05-01',
+      payments: [],
+      contractChainHistory: [],
+    });
+    const { form: withNotice } = applyAdamChainResult(form, {
+      success: true,
+      request: {
+        adam: '24REQ000000001',
+        snapshot: {
+          title: 'Πρωτογενές',
+          referenceNumber: '24REQ000000001',
+          totalCostWithVAT: 10000,
+        },
+        fetchedAt: '2026-12-16T00:00:00.000Z',
+      },
+      notice: {
+        adam: '24PROC000000001',
+        snapshot: {
+          title: 'Προκήρυξη',
+          referenceNumber: '24PROC000000001',
+          noticeType: 'Προκήρυξη',
+        },
+        mappedAssignmentProcedure: 'ΑΝΟΙΚΤΟΣ ΔΙΑΓΩΝΙΣΜΟΣ',
+        contractProcessStartDate: '2024-05-01',
+        fetchedAt: '2026-12-16T00:00:00.000Z',
+      },
+      dataQualityReport: noticeReport,
+      contractChainHistory: [],
+    }, { seedAdam: '24PROC000000001' });
+    expect(withNotice.assignmentProcedure).toBe('ΑΝΟΙΚΤΟΣ ΔΙΑΓΩΝΙΣΜΟΣ');
+    expect(withNotice.contractProcessStartDate).toBe('2024-05-01');
+    expect(formKhmdhsHidesManualAssignmentProcedure(withNotice)).toBe(true);
+    expect(formKhmdhsHidesManualProcessStart(withNotice)).toBe(true);
+  });
+
+  test('συμπληρωματική που δεν ξαναβγάζει η αλυσίδα φεύγει, εκτός αν την έγραψε ο υπάλληλος', () => {
+    const base = {
       implementationForm: 'Μια Σύμβαση',
       contractDate: '2024-01-01',
       khmdhsContractChainHistory: [
@@ -240,12 +414,107 @@ describe('khmdhs review amount protection', () => {
         khmdhsAdam: '25SYMV000000099',
         khmdhsDerived: true,
       }],
-      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
       khmdhsDataQualityReview: { items: [], resolutions: {} },
     };
-    const next = applyChainCharacterizationToForm(form, form.khmdhsDataQualityReview);
-    const row = (next.supplementaryContracts || []).find((c) => c.khmdhsAdam === '25SYMV000000099');
-    expect(row?.date).toBe('2025-04-01');
+    const automatic = applyChainCharacterizationToForm({
+      ...base,
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+    }, base.khmdhsDataQualityReview);
+    expect((automatic.supplementaryContracts || []).find((c) => c.khmdhsAdam === '25SYMV000000099')).toBeUndefined();
+
+    const typed = applyChainCharacterizationToForm({
+      ...base,
+      khmdhsUserEdits: {
+        fieldOverrides: {
+          'supplementary:date::25SYMV000000099': {
+            value: '2025-04-01',
+            khmdhsValue: '',
+            label: 'Ημερομηνία συμπληρωματικής',
+          },
+        },
+        excludedChainAdams: [],
+        journal: [],
+      },
+    }, base.khmdhsDataQualityReview);
+    expect((typed.supplementaryContracts || []).find((c) => c.khmdhsAdam === '25SYMV000000099')?.date).toBe('2025-04-01');
+  });
+
+  test('μαζική ανανέωση παίρνει τα στοιχεία του ΚΗΜΔΗΣ όταν δεν είναι χειροκίνητα', () => {
+    const prev = {
+      projectStatus: 'ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ',
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '24SYMV000000001',
+      contractDate: '2020-01-01',
+      contractAmount: '10.000,00',
+      contractEndDate: '2020-06-01',
+      assignmentProcedure: 'ΠΑΛΙΑ',
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+    };
+    const { form } = applyAdamChainResult(prev, {
+      success: true,
+      contract: {
+        adam: '24SYMV000000001',
+        snapshot: {
+          referenceNumber: '24SYMV000000001',
+          title: 'Σύμβαση',
+          anadoxosName: 'Α',
+          endDate: '2026-12-31',
+        },
+        fetchedAt: '2026-12-16T00:00:00.000Z',
+        formFields: {
+          contractDate: '2024-05-01',
+          contractAmount: '20.000,00',
+          contractEndDate: '2026-12-31',
+        },
+      },
+      notice: {
+        adam: '24PROC000000001',
+        snapshot: { title: 'Προκήρυξη', referenceNumber: '24PROC000000001' },
+        mappedAssignmentProcedure: 'ΑΝΟΙΚΤΟΣ ΔΙΑΓΩΝΙΣΜΟΣ',
+        contractProcessStartDate: '2024-02-01',
+        fetchedAt: '2026-12-16T00:00:00.000Z',
+      },
+    }, { seedAdam: '24SYMV000000001', applyMode: 'stitch' });
+    expect(form.contractDate).toBe('2024-05-01');
+    expect(form.contractAmount).toBe('20.000,00');
+    expect(form.contractEndDate).toBe('2026-12-31');
+    expect(form.assignmentProcedure).toBe('ΑΝΟΙΚΤΟΣ ΔΙΑΓΩΝΙΣΜΟΣ');
+    expect(form.contractProcessStartDate).toBe('2024-02-01');
+  });
+
+  test('η πρόταση ποσού δεν κολλάει στη θέση της χειροκίνητης τιμής όταν αλλάζει η σειρά', () => {
+    const form = {
+      implementationForm: 'Πολλές Συμβάσεις',
+      contracts: [
+        { khmdhsAdam: '24SYMV000000002', amount: '15.000,00', date: '' },
+        { khmdhsAdam: '24SYMV000000001', amount: '', date: '' },
+      ],
+      khmdhsUserEdits: {
+        fieldOverrides: {
+          'contract:0:amount': { value: '15.000,00', khmdhsValue: '', label: 'Ποσό' },
+        },
+        excludedChainAdams: [],
+        journal: [],
+      },
+    };
+    const chainRes = {
+      success: true,
+      chainMeta: {
+        parallelContracts: ['24SYMV000000001', '24SYMV000000002'],
+        parallelContractAmountsByAdam: {
+          '24SYMV000000001': { gross: 99000, sourceLabel: 'εντάλματα' },
+          '24SYMV000000002': { gross: 15000, sourceLabel: 'εντάλματα' },
+        },
+        contractSnapshotsByAdam: {
+          '24SYMV000000001': { referenceNumber: '24SYMV000000001', title: 'Α', anadoxosName: 'Α' },
+          '24SYMV000000002': { referenceNumber: '24SYMV000000002', title: 'Β', anadoxosName: 'Β' },
+        },
+      },
+    };
+    const { form: next } = ensureParallelMultiContractFromChainMeta(form, chainRes);
+    const byAdam = Object.fromEntries((next.contracts || []).map((row) => [row.khmdhsAdam, row.amount]));
+    expect(byAdam['24SYMV000000002']).toBe('15.000,00');
+    expect(byAdam['24SYMV000000001']).toBe('99.000,00');
   });
 
   test('άνοιγμα υποέργου κρατά την ημερομηνία συμπληρωματικής του ελέγχου', () => {

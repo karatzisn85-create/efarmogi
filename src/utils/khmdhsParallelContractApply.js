@@ -131,6 +131,7 @@ export function ensureParallelMultiContractFromChainMeta(form, chainRes, { selec
     upgraded = true;
   }
 
+  const protectedAmountAdams = contractAmountOverrideAdams(form);
   const existing = next.contracts || [];
   const usedIndices = new Set();
   const newContracts = siblings.map((adam) => {
@@ -161,7 +162,7 @@ export function ensureParallelMultiContractFromChainMeta(form, chainRes, { selec
   });
 
   next.contracts = newContracts;
-  next = applyParallelContractAmountHints(next, chainRes);
+  next = applyParallelContractAmountHints(next, chainRes, protectedAmountAdams);
   return { form: next, upgraded };
 }
 
@@ -171,26 +172,40 @@ export function formatInferredContractAmountGross(gross) {
   return n.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Κωδικοί συμβάσεων που έχουν χειροκίνητο ποσό, πριν αλλάξει η σειρά της λίστας. */
+export function contractAmountOverrideAdams(form) {
+  const adams = new Set();
+  (form?.contracts || []).forEach((row, index) => {
+    if (!hasFieldOverride(form, contractRowFieldKey(index, 'amount'))) return;
+    const adam = normalizeAdam(row?.khmdhsAdam);
+    if (adam) adams.add(adam);
+  });
+  return adams;
+}
+
 /**
  * Συμπληρώνει ποσά γραμμών σύμβασης από chainMeta.parallelContractAmountsByAdam.
- * Δεν αντικαθιστά πεδία με ενεργό user override (khmdhsUserEdits).
+ * Δεν αντικαθιστά σύμβαση που ο υπάλληλος έχει ήδη γράψει το ποσό της.
  */
-export function applyParallelContractAmountHints(form, chainRes) {
+export function applyParallelContractAmountHints(form, chainRes, protectedAdams = null) {
   const hints = chainRes?.chainMeta?.parallelContractAmountsByAdam;
   const siblings = resolveParallelContractSiblings(chainRes);
   if (!hints || siblings.length < 2 || !isMultipleContractsForm(form?.implementationForm)) {
     return form;
   }
 
-  const contracts = (form.contracts || []).map((row, contractIndex) => {
+  const protectedSet = protectedAdams instanceof Set
+    ? protectedAdams
+    : contractAmountOverrideAdams(form);
+
+  const contracts = (form.contracts || []).map((row) => {
     const adam = normalizeAdam(row?.khmdhsAdam);
     if (!adam) return row;
 
     const hint = hints[adam];
     if (!hint?.gross) return row;
 
-    const fieldKey = contractRowFieldKey(contractIndex, 'amount');
-    if (hasFieldOverride(form, fieldKey)) return row;
+    if (protectedSet.has(adam)) return row;
 
     const formatted = formatInferredContractAmountGross(hint.gross);
     if (!formatted) return row;
