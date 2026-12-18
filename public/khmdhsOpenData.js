@@ -766,6 +766,10 @@ function mapContractRecord(c) {
     endDate: c.endDate || null,
     noEndDate: c.noEndDate === true,
     contractBudget: c.contractBudget != null ? c.contractBudget : null,
+    // Η πύλη δεν στέλνει αυτή τη σημαία. Τη μεταφέρει η απομονωμένη δοκιμή
+    // όταν το ποσό έχει ήδη κριθεί αναξιόπιστο, ώστε η ανανέωση να το αδειάζει
+    // όπως στις παράλληλες συμβάσεις.
+    contractBudgetSuppressed: c.contractBudgetSuppressed === true,
     // Συνολική αξία της σύμβασης — συμπληρωματική πηγή ποσού όταν λείπει το contractBudget
     totalCostWithoutVAT: c.totalCostWithoutVAT != null ? c.totalCostWithoutVAT : null,
     totalCostWithVAT: c.totalCostWithVAT != null ? c.totalCostWithVAT : null,

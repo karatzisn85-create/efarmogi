@@ -8,6 +8,7 @@ import { isMultipleContractsForm, emptyKhmdhsOnContract } from './khmdhsFields';
 import { migrateKhmdhsSingleToMultiForm } from './khmdhsImplementationFormMigration';
 import { hasFieldOverride } from './khmdhsFieldOverrides';
 import { contractRowFieldKey } from './khmdhsChainFormAccess';
+import { isContractAmountUserProtected } from './khmdhsDataQualityReport';
 
 import { isSubstantiveContractSymvSnapshot } from './khmdhsSubstantiveContractSymv';
 
@@ -172,13 +173,16 @@ export function formatInferredContractAmountGross(gross) {
   return n.toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** Κωδικοί συμβάσεων που έχουν χειροκίνητο ποσό, πριν αλλάξει η σειρά της λίστας. */
+/** Κωδικοί συμβάσεων με ποσό που έγραψε ή επιβεβαίωσε ο υπάλληλος, πριν αλλάξει η σειρά. */
 export function contractAmountOverrideAdams(form) {
   const adams = new Set();
+  const review = form?.khmdhsDataQualityReview;
   (form?.contracts || []).forEach((row, index) => {
-    if (!hasFieldOverride(form, contractRowFieldKey(index, 'amount'))) return;
     const adam = normalizeAdam(row?.khmdhsAdam);
-    if (adam) adams.add(adam);
+    if (!adam) return;
+    const typed = hasFieldOverride(form, contractRowFieldKey(index, 'amount'));
+    const confirmed = isContractAmountUserProtected(form, review, index);
+    if (typed || confirmed) adams.add(adam);
   });
   return adams;
 }

@@ -133,7 +133,7 @@ test('χαρακτηρισμός: επιλογές χρήστη και υποχ�
   assert.equal(pf.validateChainKindDraft({
     kind: 'republication',
     correctsAdam: '24SYMV1',
-  }).message, 'Επιλέξτε τι διορθώνει (τίτλος, ποσό ή ημερομηνία).');
+  }).message, 'Επιλέξτε τι αντικαθιστά στην κάρτα (ποσό ή ημερομηνίες).');
   assert.equal(pf.validateChainKindDraft({ kind: 'other' }).ok, true);
   assert.equal(pf.validateChainKindDraft({ kind: 'ape' }).ok, true);
   assert.equal(pf.canSaveKindCard('ape', { ok: true }), true);

@@ -128,7 +128,7 @@ function buildKindNote(role, planItem) {
     return 'Παράταση — ενημέρωση προθεσμίας εκτέλεσης.';
   }
   if (role === SYMV_CHAIN_ROLE.SUPPLEMENTARY) {
-    return 'Συμπληρωματική σύμβαση — επηρεάζει το συνολικό ποσό.';
+    return 'Συμπληρωματική — προστίθεται η διαφορά, το αρχικό ποσό μένει.';
   }
   if (role === SYMV_CHAIN_ROLE.APE) {
     return 'ΑΠΕ — χωρίς συμπληρωματική γραμμή· καταχώριση στο παράθυρο ΑΠΕ.';

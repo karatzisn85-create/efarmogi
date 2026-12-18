@@ -1771,7 +1771,7 @@ export function KhmdhsBatchReportModal({
       : heroTone === 'attention'
         ? 'Σχεδόν έτοιμο — μένουν λίγες ενέργειες'
         : heroTone === 'incomplete'
-          ? 'Ολοκληρώθηκε — κάποια δεν επιβεβαιώθηκαν πλήρως'
+          ? 'Ολοκληρώθηκε — το ΚΗΜΔΗΣ δεν επέστρεψε όλους τους παλιούς κρίκους'
           : appliedCount > 0
             ? `Ολοκληρώθηκε — ${appliedCount} υποέργ${appliedCount === 1 ? 'ο πήρε' : 'α πήραν'} νέα στοιχεία`
             : 'Όλα ενημερωμένα — χωρίς νέους κρίκους';
@@ -1792,8 +1792,8 @@ export function KhmdhsBatchReportModal({
   if (laterItems.length) heroParts.push(`${laterItems.length} για αργότερα`);
   if (incompleteCount) {
     heroParts.push(incompleteKeptCard
-      ? `${incompleteCount} δεν επιβεβαιώθηκαν πλήρως (η κάρτα έμεινε)`
-      : `${incompleteCount} δεν επιβεβαιώθηκαν πλήρως (δεν διαγράφηκε τίποτα)`);
+      ? `${incompleteCount} χωρίς πλήρη απάντηση από το ΚΗΜΔΗΣ (η κάρτα έμεινε)`
+      : `${incompleteCount} χωρίς πλήρη απάντηση από το ΚΗΜΔΗΣ (δεν σβήστηκε τίποτα)`);
   }
   if (skippedItems.length) heroParts.push(`${skippedItems.length} εκτός ελέγχου`);
   const heroSub = liveMode
@@ -1945,7 +1945,7 @@ export function KhmdhsBatchReportModal({
               {incompleteCount > 0 && (
                 <HeroStatCard>
                   <HeroStatNumber>{incompleteCount}</HeroStatNumber>
-                  <HeroStatLabel>Δεν επιβεβαιώθηκαν πλήρως</HeroStatLabel>
+                  <HeroStatLabel>Παλιοί κρίκοι χωρίς απάντηση</HeroStatLabel>
                   <HeroStatHint>
                     {incompleteKeptCard ? 'Η κάρτα έμεινε όπως ήταν' : 'Δεν διαγράφηκε τίποτα'}
                   </HeroStatHint>
@@ -2000,9 +2000,9 @@ export function KhmdhsBatchReportModal({
               <RetryText $tone="incomplete">
                 {incompleteRetryCandidates.length === 1
                   ? (incompleteRetryKeptCard
-                    ? '1 υποέργο δεν επιβεβαιώθηκε πλήρως. Η κάρτα έμεινε όπως ήταν.'
-                    : '1 υποέργο δεν επιβεβαιώθηκε πλήρως. Ό,τι ήδη είχατε έμεινε.')
-                  : `${incompleteRetryCandidates.length} υποέργα δεν επιβεβαιώθηκαν πλήρως. ${
+                    ? 'Σε 1 υποέργο το ΚΗΜΔΗΣ δεν επέστρεψε όλους τους παλιούς κρίκους. Η κάρτα έμεινε όπως ήταν.'
+                    : 'Σε 1 υποέργο το ΚΗΜΔΗΣ δεν επέστρεψε όλους τους παλιούς κρίκους. Ό,τι ήδη είχατε έμεινε.')
+                  : `Σε ${incompleteRetryCandidates.length} υποέργα το ΚΗΜΔΗΣ δεν επέστρεψε όλους τους παλιούς κρίκους. ${
                     incompleteRetryKeptCard
                       ? 'Οι κάρτες έμειναν όπως ήταν.'
                       : 'Ό,τι ήδη είχατε έμεινε.'
@@ -2010,7 +2010,7 @@ export function KhmdhsBatchReportModal({
                 {' '}Ξανατρέχουμε μόνο αυτά — όχι όσα θέλουν ενέργεια μέσα στο υποέργο.
               </RetryText>
               <RetryButton type="button" onClick={handleIncompleteRetry} $tone="incomplete">
-                Ξαναδοκίμασε τα μη επιβεβαιωμένα ({incompleteRetryCandidates.length})
+                Ξαναδοκίμασε όσα δεν απάντησε πλήρως το ΚΗΜΔΗΣ ({incompleteRetryCandidates.length})
               </RetryButton>
             </RetryBar>
           )}
@@ -2134,7 +2134,7 @@ export function KhmdhsBatchReportModal({
             <>
               <SectionHeader $color="#4338ca" onClick={() => toggleSection('incomplete')}>
                 <SectionChevron $open={openSections.incomplete}>▶</SectionChevron>
-                Δεν επιβεβαιώθηκαν όλα
+                Παλιοί κρίκοι που δεν επέστρεψε το ΚΗΜΔΗΣ
                 {incompleteKeptCard ? ' — η κάρτα έμεινε όπως ήταν' : ''}
                 {' '}({incompleteItems.length})
               </SectionHeader>
@@ -3091,7 +3091,7 @@ export default function KhmdhsBatchRefreshWidget({
               : report.category === 'attention'
                 ? `${item.label} — Ελέγχθηκε — χρειάζεται προσοχή`
                 : hasIncomplete
-                  ? `${item.label} — Δεν επιβεβαιώθηκαν όλα · δεν διαγράφηκε τίποτα`
+                  ? `${item.label} — το ΚΗΜΔΗΣ δεν επέστρεψε όλους τους παλιούς κρίκους · δεν διαγράφηκε τίποτα`
                   : `${item.label} — Χωρίς ουσιώδεις διαφορές`;
             addLog(logIcon, logText);
           } else {

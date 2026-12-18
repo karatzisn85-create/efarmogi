@@ -86,7 +86,11 @@ function computeChainCharacterizationEffects(chainHistory, review) {
     const choice = getChainKindChoice(review, h.adam);
     const target = choice?.correctsAdam || h.prevAdam || (root ? root.adam : null);
     if (!target) return;
-    const parts = choice?.correctsParts?.length ? choice.correctsParts : [];
+    // Ίδιος κανόνας με την οθόνη: ο τίτλος δεν γράφεται στην κάρτα.
+    // Παλιά επιλογή «μόνο τίτλος» μετράει σαν τα στοιχεία που έχει το έγγραφο,
+    // ώστε οι υπενθυμίσεις να μη δείχνουν άλλη λήξη από το ημερολόγιο.
+    const rawParts = choice?.correctsParts?.length ? choice.correctsParts : [];
+    const parts = rawParts.filter((part) => part === CORRECTS_PART.AMOUNT || part === CORRECTS_PART.DATE);
     const entry = corrections.get(target) || {};
     if (parts.includes(CORRECTS_PART.AMOUNT) || (!parts.length && h.contractAmount)) {
       const amt = parseGreekAmountString(h.contractAmount);
@@ -95,9 +99,6 @@ function computeChainCharacterizationEffects(chainHistory, review) {
     if (parts.includes(CORRECTS_PART.DATE) || (!parts.length && (h.contractDate || h.endDate))) {
       if (h.contractDate) entry.date = h.contractDate;
       if (h.endDate) entry.end = h.endDate;
-    }
-    if (parts.includes(CORRECTS_PART.TITLE) || !parts.length) {
-      entry.title = h.title || (h.snapshot && h.snapshot.title) || entry.title;
     }
     corrections.set(target, entry);
   });

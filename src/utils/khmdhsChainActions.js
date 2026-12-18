@@ -135,14 +135,17 @@ export function computeChainCharacterizationEffects(chainHistory, review) {
   let contractDeadline = root ? (root.endDate || '') : '';
 
   // Πάσο 1: συγκέντρωσε τις ορθές επαναλήψεις (διορθώσεις) ανά πράξη-στόχο
-  const corrections = new Map(); // targetAdam → { title, amount, date, end }
+  const corrections = new Map(); // targetAdam → { amount, date, end }
   list.forEach((h) => {
     if (h.isRoot) return;
     if (getEffectiveChainKind(h, review) !== CHAIN_KIND.REPUBLICATION) return;
     const choice = getChainKindChoice(review, h.adam);
     const target = choice?.correctsAdam || h.prevAdam || (root ? root.adam : null);
     if (!target) return;
-    const parts = choice?.correctsParts?.length ? choice.correctsParts : [];
+    // Ο «τίτλος» δεν γράφεται πουθενά στην κάρτα. Παλιές επιλογές που είχαν
+    // μόνο τίτλο αντιμετωπίζονται σαν «όσα στοιχεία έχει το έγγραφο».
+    const rawParts = choice?.correctsParts?.length ? choice.correctsParts : [];
+    const parts = rawParts.filter((part) => part === CORRECTS_PART.AMOUNT || part === CORRECTS_PART.DATE);
     const entry = corrections.get(target) || {};
     if (parts.includes(CORRECTS_PART.AMOUNT) || (!parts.length && h.contractAmount)) {
       const amt = parseGreekAmountString(h.contractAmount);
@@ -151,9 +154,6 @@ export function computeChainCharacterizationEffects(chainHistory, review) {
     if (parts.includes(CORRECTS_PART.DATE) || (!parts.length && (h.contractDate || h.endDate))) {
       if (h.contractDate) entry.date = h.contractDate;
       if (h.endDate) entry.end = h.endDate;
-    }
-    if (parts.includes(CORRECTS_PART.TITLE) || !parts.length) {
-      entry.title = h.title || (h.snapshot && h.snapshot.title) || entry.title;
     }
     corrections.set(target, entry);
   });
@@ -320,11 +320,11 @@ export function describeChainKindAction(kind) {
     case CHAIN_KIND.CONTRACT:
       return 'Βάση: το ποσό και οι ημερομηνίες της θεωρούνται τα συμβατικά στοιχεία.';
     case CHAIN_KIND.MODIFICATION:
-      return 'Δημιουργεί συμπληρωματική γραμμή και επηρεάζει το συνολικό ποσό.';
+      return 'Προσθέτει γραμμή συμπληρωματικής με τη διαφορά. Το αρχικό ποσό της σύμβασης στην κάρτα δεν αντικαθίσταται.';
     case CHAIN_KIND.EXTENSION:
       return 'Ενημερώνει μόνο την προθεσμία/λήξη — δεν αλλάζει το ποσό.';
     case CHAIN_KIND.REPUBLICATION:
-      return 'Διορθώνει στοιχεία προηγούμενης πράξης — δεν προστίθεται ως νέα.';
+      return 'Αντικαθιστά στην κάρτα το ποσό ή τις ημερομηνίες της προηγούμενης πράξης — δεν προστίθεται ως νέα σύμβαση.';
     case CHAIN_KIND.APE:
       return 'Καταγράφεται ως ΑΠΕ — ανοίγει η καταχώριση με τον ΑΔΑΜ. Δεν προστίθεται συμπληρωματική γραμμή.';
     case CHAIN_KIND.OTHER:

@@ -178,9 +178,11 @@ export function buildPostApplyQueue({
       id: POST_APPLY_TASK.APE,
       type: POST_APPLY_TASK.APE,
       question: 'Το ποσό ΑΠΕ διαφέρει από αυτό που πρότεινε το ΚΗΜΔΗΣ. Τι κρατάτε;',
-      detail: apeConflict.contractLabel
-        ? `Γραμμή: ${apeConflict.contractLabel}`
-        : 'Μπορείτε να κρατήσετε το τρέχον ή να δεχτείτε την πρόταση ΚΗΜΔΗΣ.',
+      detail: [
+        apeConflict.contractLabel ? `Γραμμή: ${apeConflict.contractLabel}.` : '',
+        `Τρέχον ποσό: ${apeConflict.current || '—'}.`,
+        `Πρόταση ΚΗΜΔΗΣ: ${apeConflict.suggested || '—'}.`,
+      ].filter(Boolean).join(' '),
       priority: 'optional',
       payload: apeConflict,
       more: {

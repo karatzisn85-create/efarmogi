@@ -3,6 +3,9 @@
  */
 import {
   applyReviewResolution,
+  getUnresolvedReviewItems,
+  mergeDataQualityReviews,
+  revokeReviewResolution,
   isContractAmountUserProtected,
   KHMDHS_REVIEW_STATUS,
   KHMDHS_RESOLUTION_SOURCE,
@@ -157,6 +160,137 @@ describe('khmdhs review amount protection', () => {
       { fullRecompute: true }
     );
     expect(overwritten.contractDate).not.toBe('2024-03-15');
+  });
+
+  test('ορθή επανάληψη ενημερώνει ποσό που είχε απλώς επιβεβαιωθεί, όχι ποσό που πληκτρολόγησε ο υπάλληλος', () => {
+    const amountItem = {
+      fieldId: 'contractAmount',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '10.000,00 €',
+      contractIndex: null,
+    };
+    const history = [
+      { adam: '22SYMV', isRoot: true, order: 0, contractAmount: '10.000,00', contractDate: '2024-01-01' },
+      { adam: '24SYMV', isRoot: false, order: 1, contractAmount: '8.000,00', suggestedKind: 'republication' },
+    ];
+    const confirmed = {
+      contractAmount: '10.000,00',
+      khmdhsContractChainHistory: history,
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+      khmdhsDataQualityReview: {
+        items: [amountItem],
+        resolutions: {
+          'contractAmount::shared': {
+            value: '10.000,00',
+            khmdhsSuggestedValue: '10.000,00',
+            source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+          },
+          'chainKindReview::24SYMV': {
+            value: 'republication',
+            meta: { correctsAdam: '22SYMV', correctsParts: ['amount'] },
+          },
+        },
+      },
+    };
+    const corrected = applyChainCharacterizationToForm(confirmed, confirmed.khmdhsDataQualityReview);
+    expect(corrected.contractAmount).toBe('8.000,00');
+    expect(corrected.khmdhsDataQualityReview.resolutions['contractAmount::shared'].value).toBe('8.000,00');
+
+    const undoneReview = revokeReviewResolution(corrected.khmdhsDataQualityReview, 'chainKindReview::24SYMV');
+    const undone = applyChainCharacterizationToForm(
+      { ...corrected, khmdhsDataQualityReview: undoneReview },
+      undoneReview,
+      { fullRecompute: true }
+    );
+    expect(undone.contractAmount).toBe('10.000,00');
+    expect(undone.khmdhsDataQualityReview.resolutions['contractAmount::shared'].value).toBe('10.000,00');
+
+    const typed = {
+      ...confirmed,
+      contractAmount: '7.000,00',
+      khmdhsUserEdits: {
+        fieldOverrides: {
+          contractAmount: { value: '7.000,00', khmdhsValue: '10.000,00', label: 'Ποσό σύμβασης' },
+        },
+        excludedChainAdams: [],
+        journal: [],
+      },
+      khmdhsDataQualityReview: {
+        ...confirmed.khmdhsDataQualityReview,
+        resolutions: {
+          ...confirmed.khmdhsDataQualityReview.resolutions,
+          'contractAmount::shared': {
+            value: '7.000,00',
+            khmdhsSuggestedValue: '10.000,00',
+            source: KHMDHS_RESOLUTION_SOURCE.USER_MANUAL,
+          },
+        },
+      },
+    };
+    const kept = applyChainCharacterizationToForm(typed, typed.khmdhsDataQualityReview);
+    expect(kept.contractAmount).toBe('7.000,00');
+
+    const titleOnlyTyped = {
+      ...typed,
+      khmdhsDataQualityReview: {
+        ...typed.khmdhsDataQualityReview,
+        resolutions: {
+          ...typed.khmdhsDataQualityReview.resolutions,
+          'chainKindReview::24SYMV': {
+            value: 'republication',
+            meta: { correctsAdam: '22SYMV', correctsParts: ['title'] },
+          },
+        },
+      },
+    };
+    const stillTyped = applyChainCharacterizationToForm(
+      titleOnlyTyped,
+      titleOnlyTyped.khmdhsDataQualityReview
+    );
+    expect(stillTyped.contractAmount).toBe('7.000,00');
+  });
+
+  test('παράταση ενημερώνει λήξη που είχε απλώς επιβεβαιωθεί', () => {
+    const endItem = {
+      fieldId: 'contractEndDate',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '01/06/2025',
+      contractIndex: null,
+    };
+    const form = {
+      contractEndDate: '2025-06-01',
+      khmdhsContractChainHistory: [
+        { adam: '22SYMV', isRoot: true, order: 0, endDate: '2025-06-01', contractAmount: '10.000,00' },
+        { adam: '24SYMV', isRoot: false, order: 1, endDate: '2027-01-01', suggestedKind: 'extension' },
+      ],
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+      khmdhsDataQualityReview: {
+        items: [endItem],
+        resolutions: {
+          'contractEndDate::shared': {
+            value: '2025-06-01',
+            khmdhsSuggestedValue: '2025-06-01',
+            source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+          },
+          'chainKindReview::24SYMV': {
+            value: 'extension',
+            meta: { endDate: '2027-01-01' },
+          },
+        },
+      },
+    };
+    const next = applyChainCharacterizationToForm(form, form.khmdhsDataQualityReview);
+    expect(next.contractEndDate).toBe('2027-01-01');
+    expect(next.khmdhsDataQualityReview.resolutions['contractEndDate::shared'].value).toBe('2027-01-01');
+
+    const review = revokeReviewResolution(next.khmdhsDataQualityReview, 'chainKindReview::24SYMV');
+    const undone = applyChainCharacterizationToForm(
+      { ...next, khmdhsDataQualityReview: review },
+      review,
+      { fullRecompute: true }
+    );
+    expect(undone.contractEndDate).toBe('2025-06-01');
+    expect(undone.khmdhsDataQualityReview.resolutions['contractEndDate::shared'].value).toBe('2025-06-01');
   });
 
   test('χειροκίνητο ποσό παράλληλης σύμβασης γράφεται στη σύμβαση με τον ίδιο ΑΔΑΜ', () => {
@@ -547,6 +681,200 @@ describe('khmdhs review amount protection', () => {
     const { form: loaded } = applyUserEditsAfterKhmdhsFetch(reopened, reopened);
     const row = (loaded.supplementaryContracts || []).find((c) => c.khmdhsAdam === '25SYMV000000099');
     expect(row?.date).toBe('2025-04-01');
+  });
+
+  test('επιβεβαίωση του προτεινόμενου ποσού δεν ξαναζητιέται στην επόμενη μαζική ανάκτηση', () => {
+    const item = {
+      fieldId: 'contractAmount',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '20.000,00 €',
+      label: 'Ποσό σύμβασης (με ΦΠΑ)',
+      contractIndex: null,
+    };
+    const base = {
+      projectStatus: 'ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ',
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '24SYMV000000001',
+      contractAmount: '',
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+      khmdhsDataQualityReview: { items: [item], resolutions: {} },
+    };
+    const confirmed = applyReviewResolution(base, base.khmdhsDataQualityReview, item, {
+      value: '20.000,00',
+      source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+    });
+    const saved = { ...confirmed.formData, khmdhsDataQualityReview: confirmed.review };
+    expect(getUnresolvedReviewItems(saved.khmdhsDataQualityReview, saved)
+      .filter((i) => i.fieldId === 'contractAmount')).toHaveLength(0);
+
+    const chainRes = {
+      success: true,
+      contract: {
+        adam: '24SYMV000000001',
+        snapshot: {
+          referenceNumber: '24SYMV000000001',
+          title: 'Σύμβαση',
+          anadoxosName: 'Α',
+        },
+        fetchedAt: '2026-12-18T00:00:00.000Z',
+        formFields: {
+          contractDate: '2024-05-01',
+          contractAmount: '',
+          contractAmountSuppressed: true,
+        },
+      },
+      dataQualityReport: {
+        items: [item],
+        generatedAt: '2026-12-18T00:00:00.000Z',
+      },
+    };
+    const { form } = applyAdamChainResult(saved, chainRes, {
+      seedAdam: '24SYMV000000001',
+      applyMode: 'stitch',
+    });
+    expect(form.contractAmount).toBe('20.000,00');
+    expect(getUnresolvedReviewItems(form.khmdhsDataQualityReview, form)
+      .filter((i) => i.fieldId === 'contractAmount')).toHaveLength(0);
+  });
+
+  test('αν η προηγούμενη ανάκτηση άδειασε το επιβεβαιωμένο ποσό, η επόμενη το επαναφέρει', () => {
+    const item = {
+      fieldId: 'contractAmount',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '20.000,00 €',
+      label: 'Ποσό σύμβασης (με ΦΠΑ)',
+      contractIndex: null,
+    };
+    const saved = {
+      projectStatus: 'ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ',
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '24SYMV000000001',
+      contractAmount: '',
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+      khmdhsDataQualityReview: {
+        items: [item],
+        resolutions: {
+          'contractAmount::shared': {
+            value: '20.000,00',
+            khmdhsSuggestedValue: '20.000,00',
+            source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+          },
+        },
+      },
+    };
+    const { form } = applyAdamChainResult(saved, {
+      success: true,
+      contract: {
+        adam: '24SYMV000000001',
+        snapshot: { referenceNumber: '24SYMV000000001', title: 'Σύμβαση', anadoxosName: 'Α' },
+        fetchedAt: '2026-12-18T00:00:00.000Z',
+        formFields: { contractAmount: '', contractAmountSuppressed: true },
+      },
+      dataQualityReport: { items: [item], generatedAt: '2026-12-18T00:00:00.000Z' },
+    }, { seedAdam: '24SYMV000000001', applyMode: 'stitch' });
+    expect(form.contractAmount).toBe('20.000,00');
+    expect(getUnresolvedReviewItems(form.khmdhsDataQualityReview, form)
+      .filter((i) => i.fieldId === 'contractAmount')).toHaveLength(0);
+  });
+
+  test('αν αλλάξει η πρόταση του ΚΗΜΔΗΣ, το ποσό που επιβεβαιώθηκε μένει και ζητιέται ξανά μία φορά', () => {
+    const item = {
+      fieldId: 'contractAmount',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '20.000,00 €',
+      label: 'Ποσό σύμβασης (με ΦΠΑ)',
+      contractIndex: null,
+    };
+    const base = {
+      projectStatus: 'ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ',
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '24SYMV000000001',
+      contractAmount: '20.000,00',
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+      khmdhsDataQualityReview: { items: [item], resolutions: {} },
+    };
+    const confirmed = applyReviewResolution(base, base.khmdhsDataQualityReview, item, {
+      value: '20.000,00',
+      source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+    });
+    const saved = { ...confirmed.formData, khmdhsDataQualityReview: confirmed.review };
+    const changed = {
+      ...item,
+      displayValue: '30.000,00 €',
+    };
+    const { form } = applyAdamChainResult(saved, {
+      success: true,
+      contract: {
+        adam: '24SYMV000000001',
+        snapshot: { referenceNumber: '24SYMV000000001', title: 'Σύμβαση', anadoxosName: 'Α' },
+        fetchedAt: '2026-12-18T00:00:00.000Z',
+        formFields: {
+          contractAmount: '30.000,00',
+          contractAmountSuppressed: false,
+        },
+      },
+      dataQualityReport: { items: [changed], generatedAt: '2026-12-18T00:00:00.000Z' },
+    }, { seedAdam: '24SYMV000000001', applyMode: 'stitch' });
+    expect(form.contractAmount).toBe('20.000,00');
+    expect(getUnresolvedReviewItems(form.khmdhsDataQualityReview, form)
+      .some((i) => i.fieldId === 'contractAmount')).toBe(true);
+  });
+
+  test('η επιβεβαίωση ποσού ακολουθεί τη σύμβαση όταν αλλάζει η σειρά', () => {
+    const existing = {
+      items: [
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 0,
+          contractAdam: '24SYMV000000001',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '10.000,00 €',
+        },
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 1,
+          contractAdam: '24SYMV000000002',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '20.000,00 €',
+        },
+      ],
+      resolutions: {
+        'contractAmount::0': {
+          value: '10.000,00',
+          khmdhsSuggestedValue: '10.000,00',
+          source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+        },
+      },
+    };
+    const incoming = {
+      items: [
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 0,
+          contractAdam: '24SYMV000000002',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '20.000,00 €',
+        },
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 1,
+          contractAdam: '24SYMV000000001',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '10.000,00 €',
+        },
+      ],
+    };
+    const merged = mergeDataQualityReviews(existing, incoming);
+    const form = {
+      implementationForm: 'Πολλές Συμβάσεις',
+      contracts: [
+        { khmdhsAdam: '24SYMV000000002', amount: '20.000,00' },
+        { khmdhsAdam: '24SYMV000000001', amount: '10.000,00' },
+      ],
+    };
+    const stillOpen = getUnresolvedReviewItems(merged, form)
+      .filter((i) => i.fieldId === 'contractAmount');
+    expect(stillOpen.map((i) => i.contractAdam)).toEqual(['24SYMV000000002']);
   });
 
   test('νέα ανάκτηση δεν αντικαθιστά ημερομηνία και λήξη που έγραψε ο υπάλληλος', () => {

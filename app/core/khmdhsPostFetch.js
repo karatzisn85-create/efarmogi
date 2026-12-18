@@ -160,7 +160,7 @@
     if (kind === CHAIN_KIND.REPUBLICATION) {
       return {
         title: 'Στοιχεία ορθής επανάληψης',
-        hint: 'Δηλώστε ποιο έγγραφο διορθώνει και τι αλλάζει — δεν προστίθεται ως νέα γραμμή.',
+        hint: 'Διαλέξτε ποιο έγγραφο διορθώνει και αν αντικαθίσταται το ποσό ή οι ημερομηνίες. Δεν προστίθεται ως νέα σύμβαση.',
         needsEndDate: false,
         needsModAmount: false,
         needsModAmountType: false,
@@ -218,7 +218,7 @@
         return { ok: false, message: 'Επιλέξτε ποιο έγγραφο διορθώνει.' };
       }
       if (!opts.correctsParts || !opts.correctsParts.length) {
-        return { ok: false, message: 'Επιλέξτε τι διορθώνει (τίτλος, ποσό ή ημερομηνία).' };
+        return { ok: false, message: 'Επιλέξτε τι αντικαθιστά στην κάρτα (ποσό ή ημερομηνίες).' };
       }
     }
     return { ok: true };

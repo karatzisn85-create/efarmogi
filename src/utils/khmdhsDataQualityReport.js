@@ -276,6 +276,33 @@ function dedupeChainKindReviewItems(items) {
   });
 }
 
+/**
+ * Η επίλυση ακολουθεί τη σύμβαση (ΑΔΑΜ), όχι τη θέση στη λίστα.
+ * Αλλιώς, αν αλλάξει η σειρά, η επιβεβαίωση της μίας κολλάει στην άλλη
+ * και η σωστή ξαναζητιέται.
+ */
+function resolutionForMergedItem(base, item) {
+  if (!item?.fieldId) return null;
+  const adam = normalizeAdamForLookup(item.contractAdam);
+  if (adam) {
+    const previous = (base.items || []).find((old) => (
+      old.fieldId === item.fieldId
+      && normalizeAdamForLookup(old.contractAdam) === adam
+    ));
+    if (previous) {
+      const carried = base.resolutions?.[reviewItemKey(previous)];
+      if (carried) return carried;
+    }
+    const indexKey = reviewItemKey(item);
+    const indexOwner = (base.items || []).find((old) => (
+      old.fieldId === item.fieldId && reviewItemKey(old) === indexKey
+    ));
+    const ownerAdam = normalizeAdamForLookup(indexOwner?.contractAdam);
+    if (ownerAdam && ownerAdam !== adam) return null;
+  }
+  return base.resolutions?.[reviewItemKey(item)] || null;
+}
+
 export function mergeDataQualityReviews(existing, incoming, {
   contractIndex = null,
   singleContractRefresh = false,
@@ -327,12 +354,18 @@ export function mergeDataQualityReviews(existing, incoming, {
   }
 
   const mergedItems = dedupeChainKindReviewItems([...kept, ...tagged]);
-  const itemKeys = new Set(mergedItems.map(reviewItemKey));
   const resolutions = {};
-  Object.entries(base.resolutions || {}).forEach(([key, val]) => {
-    if (itemKeys.has(key)) resolutions[key] = val;
+  mergedItems.forEach((item) => {
+    const key = reviewItemKey(item);
+    const carried = resolutionForMergedItem(base, item);
+    if (carried) resolutions[key] = carried;
   });
-  const acknowledgedFieldIds = (base.acknowledgedFieldIds || []).filter((k) => itemKeys.has(k));
+  const acknowledgedFieldIds = (base.acknowledgedFieldIds || []).filter((k) => (
+    resolutions[k] || mergedItems.some((item) => reviewItemKey(item) === k)
+  ));
+  Object.keys(resolutions).forEach((key) => {
+    if (!acknowledgedFieldIds.includes(key)) acknowledgedFieldIds.push(key);
+  });
 
   return {
     ...base,
@@ -519,6 +552,15 @@ export function normalizeReviewFieldValue(item, value) {
   return String(value).trim();
 }
 
+function confirmedReviewFieldSticksWhenBlank(fieldId) {
+  return fieldId === 'contractAmount'
+    || fieldId === 'contractDate'
+    || fieldId === 'contractEndDate'
+    || fieldId === 'projectBudget'
+    || fieldId === 'assignmentProcedure'
+    || fieldId === 'contractProcessStartDate';
+}
+
 export function isReviewItemResolved(review, formData, item) {
   if (!item) return true;
   if (item.status === KHMDHS_REVIEW_STATUS.COMPLETE) return true;
@@ -557,8 +599,14 @@ export function isReviewItemResolved(review, formData, item) {
     // Για acknowledge-type items, οποιαδήποτε αποθηκευμένη τιμή επίλυσης σημαίνει επιβεβαίωση.
     if (getReviewFieldInputKind(item) === 'acknowledge') return true;
     const formVal = getFormValueForReviewItem(formData, item);
-    if (normalizeReviewFieldValue(item, formVal)
-      === normalizeReviewFieldValue(item, resolution.value)) {
+    const sameForm = normalizeReviewFieldValue(item, formVal)
+      === normalizeReviewFieldValue(item, resolution.value);
+    // Κενό πεδίο μετά από ανάκτηση δεν ακυρώνει επιβεβαίωση που ήδη δόθηκε.
+    const blankAfterFetch = !String(formVal || '').trim()
+      && confirmedReviewFieldSticksWhenBlank(item.fieldId);
+    if (sameForm || blankAfterFetch) {
+      // Η πρόταση του ΚΗΜΔΗΣ άλλαξε — ζητάμε ξανά επιβεβαίωση, μία φορά.
+      if (getResolutionConflict(review, item)) return false;
       return true;
     }
     // Μετά χαρακτηρισμό τροποποίησης: η φόρμα έχει υπολογισμένη διαφορά, η επίλυση μπορεί
@@ -701,6 +749,14 @@ export function formatResolutionDate(iso) {
   }
 }
 
+function metaWithoutCharacterizationAlign(meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  if (!meta.alignedFromCharacterization) return meta;
+  const next = { ...meta };
+  delete next.alignedFromCharacterization;
+  return Object.keys(next).length ? next : null;
+}
+
 export function resolveReviewItem(review, item, { value = '', source, resolvedBy = '', note = '', meta = null } = {}) {
   if (!review || !item) return review;
   const key = reviewItemKey(item);
@@ -715,7 +771,8 @@ export function resolveReviewItem(review, item, { value = '', source, resolvedBy
     khmdhsSuggestedValue: parseReviewDisplayValue(item) || String(item.displayValue || '').replace(/\s*€\s*$/i, '').trim(),
     label: item.label || '',
     note: note || '',
-    meta: meta && typeof meta === 'object' ? meta : (prev?.meta || null),
+    // Νέα επιβεβαίωση του υπαλλήλου ακυρώνει το σημάδι «το έβαλε ο χαρακτηρισμός».
+    meta: meta && typeof meta === 'object' ? meta : metaWithoutCharacterizationAlign(prev?.meta),
   };
   const history = [
     ...(review.resolutionHistory || []),
@@ -1271,9 +1328,25 @@ export function reviewItemToOverrideFieldKey(formData, item) {
   return null;
 }
 
+function findReviewItemForContractField(review, form, fieldId, contractIndex) {
+  const items = review?.items || [];
+  if (contractIndex != null) {
+    const adam = normalizeAdamForLookup(form?.contracts?.[contractIndex]?.khmdhsAdam || '');
+    if (adam) {
+      const byAdam = items.find((item) => (
+        item.fieldId === fieldId
+        && !item.chainAdam
+        && normalizeAdamForLookup(item.contractAdam) === adam
+      ));
+      if (byAdam) return byAdam;
+    }
+  }
+  return getReviewItem(review, fieldId, contractIndex, null);
+}
+
 /**
- * Ημερομηνία, ποσό ή λήξη που όρισε ο χρήστης δεν αντικαθίσταται
- * από επανυπολογισμό αλυσίδας.
+ * Ημερομηνία, ποσό ή λήξη που επιβεβαίωσε ή έγραψε ο υπάλληλος
+ * δεν αντικαθίσταται από την επόμενη ανάκτηση.
  */
 export function isKhmdhsContractFieldUserProtected(form, review, fieldId, contractIndex = null) {
   const rowField = fieldId === 'contractAmount'
@@ -1288,10 +1361,49 @@ export function isKhmdhsContractFieldUserProtected(form, review, fieldId, contra
     : fieldId;
   if (hasFieldOverride(form, fieldKey)) return true;
 
-  const item = getReviewItem(review, fieldId, contractIndex, null);
+  const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
   if (!item) return false;
   const resolution = review?.resolutions?.[reviewItemKey(item)];
   if (!resolution?.value || !String(resolution.value).trim()) return false;
+  // Και η αποδοχή της πρότασης είναι απόφαση του υπαλλήλου.
+  // Αν την αφήναμε απροστάτευτη, η επόμενη ανάκτηση ξαναέγραφε ή άδειαζε
+  // το πεδίο και το υποέργο ξαναζητούσε ενέργεια.
+  return true;
+}
+
+/** Τιμή που έχει ήδη επιβεβαιώσει ο υπάλληλος — για επαναφορά αν η ανάκτηση την άδειασε. */
+export function userResolvedContractFieldValue(form, review, fieldId, contractIndex = null) {
+  const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
+  if (!item) return '';
+  const value = review?.resolutions?.[reviewItemKey(item)]?.value;
+  return value != null ? String(value).trim() : '';
+}
+
+/**
+ * Ο υπάλληλος έγραψε δική του τιμή, διαφορετική από την πρόταση.
+ * Η απλή αποδοχή της πρότασης δεν μετράει εδώ: μια ορθή επανάληψη ή μια
+ * παράταση πρέπει ακόμη να ενημερώνει την κάρτα.
+ */
+export function isKhmdhsContractFieldManuallyDivergent(form, review, fieldId, contractIndex = null) {
+  const rowField = fieldId === 'contractAmount'
+    ? 'amount'
+    : fieldId === 'contractDate'
+      ? 'date'
+      : fieldId === 'contractEndDate'
+        ? 'contractEndDate'
+        : null;
+  const fieldKey = contractIndex != null && rowField
+    ? contractRowFieldKey(contractIndex, rowField)
+    : fieldId;
+  if (hasFieldOverride(form, fieldKey)) return true;
+
+  const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
+  if (!item) return false;
+  const resolution = review?.resolutions?.[reviewItemKey(item)];
+  if (!resolution?.value || !String(resolution.value).trim()) return false;
+  // Η τιμή άλλαξε από ορθή επανάληψη ή παράταση, όχι από πληκτρολόγηση.
+  // Η αναίρεση του χαρακτηρισμού πρέπει να μπορεί να την ξαναϋπολογίσει.
+  if (resolution.meta?.alignedFromCharacterization) return false;
 
   const suggested = parseReviewDisplayValue(item);
   if (!suggested) {
@@ -1299,6 +1411,50 @@ export function isKhmdhsContractFieldUserProtected(form, review, fieldId, contra
   }
   return normalizeReviewFieldValue(item, resolution.value)
     !== normalizeReviewFieldValue(item, suggested);
+}
+
+/** Μετά από ορθή επανάληψη ή παράταση, η επιβεβαίωση ακολουθεί τη νέα τιμή. */
+export function alignResolutionToAppliedContractValue(review, form, fieldId, contractIndex, appliedValue) {
+  if (!review) return review;
+  const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
+  if (!item) return review;
+  const key = reviewItemKey(item);
+  const existing = review.resolutions?.[key];
+  if (!existing?.value) return review;
+
+  const applied = appliedValue == null ? '' : String(appliedValue).trim();
+  if (!applied) {
+    if (!existing.meta?.alignedFromCharacterization) return review;
+    const restored = String(existing.khmdhsSuggestedValue || '').trim();
+    const resolutions = {
+      ...(review.resolutions || {}),
+      [key]: {
+        ...existing,
+        value: restored,
+        meta: metaWithoutCharacterizationAlign(existing.meta),
+      },
+    };
+    review.resolutions = resolutions;
+    return { ...review, resolutions };
+  }
+
+  if (normalizeReviewFieldValue(item, existing.value)
+    === normalizeReviewFieldValue(item, applied)) {
+    return review;
+  }
+  const resolutions = {
+    ...(review.resolutions || {}),
+    [key]: {
+      ...existing,
+      value: applied,
+      meta: {
+        ...(existing.meta && typeof existing.meta === 'object' ? existing.meta : {}),
+        alignedFromCharacterization: true,
+      },
+    },
+  };
+  review.resolutions = resolutions;
+  return { ...review, resolutions };
 }
 
 /** Το ποσό σύμβασης δεν αντικαθίσταται από επανυπολογισμό αλυσίδας αν το έχει ορίσει ο χρήστης. */

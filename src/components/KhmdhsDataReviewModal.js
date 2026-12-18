@@ -1357,13 +1357,21 @@ function draftMatchesSuggestion(item, draft) {
 }
 
 const KIND_OPTION_HINTS = {
-  modification: 'Αλλαγή ποσού ή όρων (συμπληρωματική)',
+  modification: 'Νέα γραμμή · το αρχικό ποσό μένει',
   extension: 'Μόνο νέα προθεσμία',
-  republication: 'Διόρθωση προηγούμενης',
+  republication: 'Αντικαθιστά ποσό ή ημερομηνίες',
   ape: 'Τελικό διαμορφωθέν ποσό',
   other: 'Σχετικό έγγραφο',
   uncertain: 'Χειροκίνητος έλεγχος',
 };
+
+function initialRepublicationParts(existingParts) {
+  const meaningful = (existingParts || []).filter(
+    (part) => part === CORRECTS_PART.AMOUNT || part === CORRECTS_PART.DATE
+  );
+  if (meaningful.length) return new Set(meaningful);
+  return new Set([CORRECTS_PART.AMOUNT, CORRECTS_PART.DATE]);
+}
 
 function scrollToReviewItem(itemKey, bodyEl) {
   if (!itemKey || typeof itemKey !== 'string' || !bodyEl) return;
@@ -1424,7 +1432,7 @@ function ChainKindCard({ item, review, formData, onResolveChainKind, onRevoke, o
   const [correctsAdam, setCorrectsAdam] = useState(
     () => existing?.correctsAdam || enrichedItem.defaultCorrectsAdam || ''
   );
-  const [parts, setParts] = useState(() => new Set(existing?.correctsParts || [CORRECTS_PART.TITLE]));
+  const [parts, setParts] = useState(() => initialRepublicationParts(existing?.correctsParts));
   const [modAmountType, setModAmountType] = useState(
     () => existing?.modAmountType || MOD_AMOUNT_TYPE.DELTA
   );
@@ -1443,7 +1451,7 @@ function ChainKindCard({ item, review, formData, onResolveChainKind, onRevoke, o
     const e = getChainKindChoice(review, adam);
     setKind(e?.kind || enrichedItem.suggestedKind || '');
     setCorrectsAdam(e?.correctsAdam || enrichedItem.defaultCorrectsAdam || '');
-    setParts(new Set(e?.correctsParts || [CORRECTS_PART.TITLE]));
+    setParts(initialRepublicationParts(e?.correctsParts));
     setModAmountType(e?.modAmountType || MOD_AMOUNT_TYPE.DELTA);
     setModAmount(chainModAmountPrefill(e?.modAmount, enrichedItem, runningTotalBefore));
     setModDate(e?.modDate || enrichedItem.contractDateIso || '');
@@ -1676,23 +1684,44 @@ function ChainKindCard({ item, review, formData, onResolveChainKind, onRevoke, o
               ))}
             </KindSelect>
           </CompactFieldRow>
-          <CompactFieldRow>
-            <CompactLabel htmlFor={`repub-parts-${adam}`}>Τι διορθώνει</CompactLabel>
-            <KindSelect
-              id={`repub-parts-${adam}`}
-              multiple
-              value={[...parts]}
-              onChange={(e) => {
-                const selected = [...e.target.selectedOptions].map((o) => o.value);
-                setParts(new Set(selected.length ? selected : [CORRECTS_PART.TITLE]));
-              }}
-              size={3}
-            >
-              <option value={CORRECTS_PART.TITLE}>Τίτλο</option>
-              <option value={CORRECTS_PART.AMOUNT}>Ποσό</option>
-              <option value={CORRECTS_PART.DATE}>Ημερομηνία</option>
-            </KindSelect>
-          </CompactFieldRow>
+          <CompactLabel>Τι αντικαθιστά στην κάρτα</CompactLabel>
+          <PartChips>
+            <PartChip $on={parts.has(CORRECTS_PART.AMOUNT)}>
+              <input
+                type="checkbox"
+                checked={parts.has(CORRECTS_PART.AMOUNT)}
+                onChange={() => {
+                  setParts((prev) => {
+                    const next = new Set(prev);
+                    next.delete(CORRECTS_PART.TITLE);
+                    if (next.has(CORRECTS_PART.AMOUNT)) next.delete(CORRECTS_PART.AMOUNT);
+                    else next.add(CORRECTS_PART.AMOUNT);
+                    return next;
+                  });
+                }}
+              />
+              Ποσό σύμβασης
+            </PartChip>
+            <PartChip $on={parts.has(CORRECTS_PART.DATE)}>
+              <input
+                type="checkbox"
+                checked={parts.has(CORRECTS_PART.DATE)}
+                onChange={() => {
+                  setParts((prev) => {
+                    const next = new Set(prev);
+                    next.delete(CORRECTS_PART.TITLE);
+                    if (next.has(CORRECTS_PART.DATE)) next.delete(CORRECTS_PART.DATE);
+                    else next.add(CORRECTS_PART.DATE);
+                    return next;
+                  });
+                }}
+              />
+              Ημερομηνίες
+            </PartChip>
+          </PartChips>
+          <CompactHint>
+            Οι ημερομηνίες είναι η υπογραφή και η λήξη, όπου τις έχει το έγγραφο. Δεν προστίθεται νέα σύμβαση.
+          </CompactHint>
         </SubQuestion>
       )}
 

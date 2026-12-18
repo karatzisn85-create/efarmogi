@@ -74,6 +74,56 @@ describe('enrichChainHistoryWithReview', () => {
     expect(enriched[1].label).toBe('ΑΠΕ');
     expect(describeChainKindAction(CHAIN_KIND.APE)).toMatch(/ΑΠΕ/);
   });
+
+  test('ορθή επανάληψη που είχε μόνο τίτλο διορθώνει το ποσό της κάρτας', () => {
+    const history = [
+      { adam: '22SYMV', isRoot: true, order: 0, contractAmount: '10.000,00', contractDate: '2024-01-01' },
+      { adam: '24SYMV', isRoot: false, order: 1, contractAmount: '8.000,00', contractDate: '2024-02-01' },
+    ];
+    const review = {
+      resolutions: {
+        'chainKindReview::24SYMV': {
+          value: CHAIN_KIND.REPUBLICATION,
+          meta: { correctsAdam: '22SYMV', correctsParts: ['title'] },
+        },
+      },
+    };
+    const eff = computeChainCharacterizationEffects(history, review);
+    expect(eff.contractAmount).toBe('8.000,00');
+    expect(eff.correctedAmount).toBe(true);
+    expect(eff.contractDate).toBe('2024-02-01');
+  });
+
+  test('ορθή επανάληψη μόνο για το ποσό δεν αλλάζει την ημερομηνία, και το αντίστροφο', () => {
+    const history = [
+      { adam: '22SYMV', isRoot: true, order: 0, contractAmount: '10.000,00', contractDate: '2024-01-01', endDate: '2025-01-01' },
+      { adam: '24SYMV', isRoot: false, order: 1, contractAmount: '8.000,00', contractDate: '2024-06-01', endDate: '2026-01-01' },
+    ];
+    const amountOnly = computeChainCharacterizationEffects(history, {
+      resolutions: {
+        'chainKindReview::24SYMV': {
+          value: CHAIN_KIND.REPUBLICATION,
+          meta: { correctsAdam: '22SYMV', correctsParts: ['amount'] },
+        },
+      },
+    });
+    expect(amountOnly.contractAmount).toBe('8.000,00');
+    expect(amountOnly.contractDate).toBe('2024-01-01');
+    expect(amountOnly.contractDeadline).toBe('2025-01-01');
+
+    const dateOnly = computeChainCharacterizationEffects(history, {
+      resolutions: {
+        'chainKindReview::24SYMV': {
+          value: CHAIN_KIND.REPUBLICATION,
+          meta: { correctsAdam: '22SYMV', correctsParts: ['date'] },
+        },
+      },
+    });
+    expect(dateOnly.contractAmount).toBe('10.000,00');
+    expect(dateOnly.correctedAmount).toBe(false);
+    expect(dateOnly.contractDate).toBe('2024-06-01');
+    expect(dateOnly.contractDeadline).toBe('2026-01-01');
+  });
 });
 
 describe('επιλογές χαρακτηρισμού', () => {
