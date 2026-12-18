@@ -381,39 +381,73 @@ function locateProsklisiModFile(prosklisiDir, modificationId, fileName) {
   return candidates.find((candidate) => fs.existsSync(candidate) && isInside(candidate, prosklisiDir)) || null;
 }
 
-function copyFileInto(src, dest, allowedRoot) {
+const TRANSIENT_FS_CODES = new Set(['EPERM', 'EBUSY', 'EACCES', 'EAGAIN', 'UNKNOWN', 'EMFILE', 'ENFILE']);
+const TRANSIENT_FS_WAITS_MS = [200, 400, 700, 1200, 1800, 2500, 2500, 2500];
+
+function isTransientFsError(err) {
+  return TRANSIENT_FS_CODES.has(String(err && err.code || ''));
+}
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Μόλις έρθει PDF από το ΚΗΜΔΗΣ, τα Windows το κρατούν συχνά κλειδωμένο
+ * (έλεγχος προστασίας). Η πρώτη αντιγραφή ή η μετακίνηση του φακέλου αποτυγχάνει
+ * και η δεύτερη εξαγωγή περνάει, γιατί το αρχείο είναι ήδη στον δίσκο.
+ * Εδώ η ίδια εξαγωγή περιμένει και ξαναδοκιμάζει.
+ */
+async function runWithTransientFsRetry(fn) {
+  for (let attempt = 0; attempt <= TRANSIENT_FS_WAITS_MS.length; attempt += 1) {
+    try {
+      return fn();
+    } catch (err) {
+      if (!isTransientFsError(err) || attempt === TRANSIENT_FS_WAITS_MS.length) throw err;
+      await sleepMs(TRANSIENT_FS_WAITS_MS[attempt]);
+    }
+  }
+  return undefined;
+}
+
+async function copyFileInto(src, dest, allowedRoot) {
   if (!src || !fs.existsSync(src)) return false;
   let real = src;
   try { real = fs.realpathSync(src); } catch { return false; }
   if (!isInside(real, allowedRoot)) return false;
   const stat = fs.statSync(real);
   if (!stat.isFile()) return false;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.copyFileSync(real, dest);
+  await runWithTransientFsRetry(() => {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(real, dest);
+  });
   return true;
 }
 
-function copyTreeInto(srcDir, destDir, allowedRoot) {
+async function copyTreeInto(srcDir, destDir, allowedRoot) {
   if (!srcDir || !fs.existsSync(srcDir)) return false;
   let real = srcDir;
   try { real = fs.realpathSync(srcDir); } catch { return false; }
   if (!isInside(real, allowedRoot) || !fs.statSync(real).isDirectory()) return false;
-  const walk = (from, to) => {
-    fs.readdirSync(from, { withFileTypes: true }).forEach((entry) => {
+  const walk = async (from, to) => {
+    const entries = fs.readdirSync(from, { withFileTypes: true });
+    for (const entry of entries) {
       const nextFrom = path.join(from, entry.name);
       const nextTo = path.join(to, entry.name);
-      if (!isInside(nextFrom, allowedRoot) || !isInside(nextTo, destDir)) return;
+      if (!isInside(nextFrom, allowedRoot) || !isInside(nextTo, destDir)) continue;
       if (entry.isDirectory()) {
-        fs.mkdirSync(nextTo, { recursive: true });
-        walk(nextFrom, nextTo);
+        await runWithTransientFsRetry(() => fs.mkdirSync(nextTo, { recursive: true }));
+        await walk(nextFrom, nextTo);
       } else if (entry.isFile()) {
-        fs.mkdirSync(path.dirname(nextTo), { recursive: true });
-        fs.copyFileSync(nextFrom, nextTo);
+        await runWithTransientFsRetry(() => {
+          fs.mkdirSync(path.dirname(nextTo), { recursive: true });
+          fs.copyFileSync(nextFrom, nextTo);
+        });
       }
-    });
+    }
   };
-  fs.mkdirSync(destDir, { recursive: true });
-  walk(real, destDir);
+  await runWithTransientFsRetry(() => fs.mkdirSync(destDir, { recursive: true }));
+  await walk(real, destDir);
   return true;
 }
 
@@ -515,7 +549,7 @@ async function writeSubprojectFolder({
   if (dangerousDestination(stage, dataDir) || dangerousDestination(backup, dataDir)) {
     return { success: false, error: 'Ο φάκελος δεν μπορεί να γραφτεί μέσα στα δεδομένα της εφαρμογής' };
   }
-  fs.rmSync(stage, { recursive: true, force: true });
+  await runWithTransientFsRetry(() => fs.rmSync(stage, { recursive: true, force: true }));
   const target = stage;
   let stageReady = false;
   let movedAside = false;
@@ -564,7 +598,7 @@ async function writeSubprojectFolder({
       } catch {
         pdfPath = null;
       }
-      if (pdfPath && copyFileInto(pdfPath, dest, path.dirname(pdfPath))) copied += 1;
+      if (pdfPath && await copyFileInto(pdfPath, dest, path.dirname(pdfPath))) copied += 1;
       else khmdhsMissing += 1;
       continue;
     }
@@ -575,7 +609,7 @@ async function writeSubprojectFolder({
       } catch {
         pdfPath = null;
       }
-      if (pdfPath && copyFileInto(pdfPath, dest, path.dirname(pdfPath))) copied += 1;
+      if (pdfPath && await copyFileInto(pdfPath, dest, path.dirname(pdfPath))) copied += 1;
       else diavgeiaMissing += 1;
       continue;
     }
@@ -591,28 +625,30 @@ async function writeSubprojectFolder({
         : '';
       const ok = src && isInside(src, root) && (
         resolved.meleti.type === 'meleti-folder'
-          ? copyTreeInto(src, dest, root)
-          : copyFileInto(src, dest, root)
+          ? await copyTreeInto(src, dest, root)
+          : await copyFileInto(src, dest, root)
       );
       if (ok) copied += 1;
       else skipped += 1;
       continue;
     }
     if (resolved.tree) {
-      if (copyTreeInto(resolved.tree, dest, resolved.root)) copied += 1;
+      if (await copyTreeInto(resolved.tree, dest, resolved.root)) copied += 1;
       else skipped += 1;
       continue;
     }
-    if (copyFileInto(resolved.file, dest, resolved.root)) copied += 1;
+    if (await copyFileInto(resolved.file, dest, resolved.root)) copied += 1;
     else skipped += 1;
   }
 
-  if (fs.existsSync(backup)) fs.rmSync(backup, { recursive: true, force: true });
+  if (fs.existsSync(backup)) {
+    await runWithTransientFsRetry(() => fs.rmSync(backup, { recursive: true, force: true }));
+  }
   if (fs.existsSync(finalDir)) {
-    fs.renameSync(finalDir, backup);
+    await runWithTransientFsRetry(() => fs.renameSync(finalDir, backup));
     movedAside = true;
   }
-  fs.renameSync(stage, finalDir);
+  await runWithTransientFsRetry(() => fs.renameSync(stage, finalDir));
   stageReady = false;
   movedAside = false;
   try {

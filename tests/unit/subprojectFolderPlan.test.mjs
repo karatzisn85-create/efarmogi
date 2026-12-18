@@ -467,6 +467,102 @@ test('μετά τη μετονομασία της ωρίμανσης η εξαγ
   assert.equal(String(act.value).includes('Παλιός τίτλος'), false);
 });
 
+test('κλείδωμα του εγγράφου μόλις έρθει δεν κόβει την εξαγωγή', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ergohub-folder-lock-'));
+  const dataDir = path.join(root, 'data');
+  const filesDir = path.join(dataDir, 'proj', 'sub', 'ΑΡΧΕΙΑ ΥΠΟΕΡΓΟΥ');
+  fs.mkdirSync(filesDir, { recursive: true });
+  fs.writeFileSync(path.join(filesDir, 'a.pdf'), 'pdf');
+  const dest = path.join(root, 'out', 'Φάκελος');
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  const originalCopy = fs.copyFileSync;
+  const originalRename = fs.renameSync;
+  let copies = 0;
+  let renames = 0;
+  fs.copyFileSync = (...args) => {
+    copies += 1;
+    if (copies === 1) {
+      const err = new Error('κλειδωμένο');
+      err.code = 'EPERM';
+      throw err;
+    }
+    return originalCopy(...args);
+  };
+  fs.renameSync = (...args) => {
+    renames += 1;
+    if (renames === 1) {
+      const err = new Error('κλειδωμένος φάκελος');
+      err.code = 'EBUSY';
+      throw err;
+    }
+    return originalRename(...args);
+  };
+  try {
+    const written = await writer.writeSubprojectFolder({
+      dataDir,
+      destDir: dest,
+      plan: {
+        pdfs: [],
+        copies: [{
+          relativePath: 'ΑΡΧΕΙΑ ΥΠΟΕΡΓΟΥ/a.pdf',
+          source: { type: 'subproject-file', projectId: 'proj', subprojectId: 'sub', fileName: 'a.pdf' },
+        }],
+      },
+      pdfs: [],
+    });
+    assert.equal(written.success, true);
+    assert.equal(fs.readFileSync(path.join(dest, 'ΑΡΧΕΙΑ ΥΠΟΕΡΓΟΥ', 'a.pdf'), 'utf8'), 'pdf');
+    assert.equal(fs.existsSync(`${dest}.__ergohub_tmp`), false);
+    assert.ok(copies >= 2);
+    assert.ok(renames >= 2);
+  } finally {
+    fs.copyFileSync = originalCopy;
+    fs.renameSync = originalRename;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('αν η τελική τοποθέτηση αποτύχει, μένει ο φάκελος που υπήρχε', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ergohub-folder-restore-'));
+  const dataDir = path.join(root, 'data');
+  const filesDir = path.join(dataDir, 'proj', 'sub', 'ΑΡΧΕΙΑ ΥΠΟΕΡΓΟΥ');
+  fs.mkdirSync(filesDir, { recursive: true });
+  fs.writeFileSync(path.join(filesDir, 'a.pdf'), 'νέο');
+  const dest = path.join(root, 'out', 'Φάκελος');
+  fs.mkdirSync(dest, { recursive: true });
+  fs.writeFileSync(path.join(dest, 'ΠΑΛΙΟ.txt'), 'παλιό');
+  const originalRename = fs.renameSync;
+  let renames = 0;
+  fs.renameSync = (...args) => {
+    renames += 1;
+    if (renames === 2) throw new Error('δίσκος γεμάτος');
+    return originalRename(...args);
+  };
+  try {
+    const written = await writer.writeSubprojectFolder({
+      dataDir,
+      destDir: dest,
+      plan: {
+        pdfs: [],
+        copies: [{
+          relativePath: 'ΑΡΧΕΙΑ ΥΠΟΕΡΓΟΥ/a.pdf',
+          source: { type: 'subproject-file', projectId: 'proj', subprojectId: 'sub', fileName: 'a.pdf' },
+        }],
+      },
+      pdfs: [],
+    });
+    assert.equal(written.success, false);
+    assert.match(written.error, /έμεινε ως είχε/);
+    assert.equal(fs.readFileSync(path.join(dest, 'ΠΑΛΙΟ.txt'), 'utf8'), 'παλιό');
+    assert.equal(fs.existsSync(path.join(dest, 'ΑΡΧΕΙΑ ΥΠΟΕΡΓΟΥ', 'a.pdf')), false);
+    assert.equal(fs.existsSync(`${dest}.__ergohub_tmp`), false);
+    assert.equal(fs.existsSync(`${dest}.__ergohub_old`), false);
+  } finally {
+    fs.renameSync = originalRename;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('αποτυχημένη αντικατάσταση αφήνει τον φάκελο που υπήρχε', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ergohub-folder-replace-'));
   const dataDir = path.join(root, 'data');
