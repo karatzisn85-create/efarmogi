@@ -409,6 +409,7 @@ module.exports = {
   openSystemItem,
   setChargeFilter,
   waitDashboard,
+  savePhaseAIfNeeded,
   openPhaseBEdit,
   openKhmdhsAdamField,
   runKhmdhsAdamFetch,

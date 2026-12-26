@@ -1,6 +1,7 @@
 /** Παράγωγα πεδία φόρμας από πλήρη αλυσίδα σύμβασης ΚΗΜΔΗΣ */
 
 import { pickKhmdhsContractSnapshot } from './khmdhsContractDisplayFields';
+import { khmdhsAdamLooksLikeContract } from './khmdhsAdamGuidance';
 import { pickKhmdhsNoticeSnapshot, projectHasKhmdhsNoticeData, noticeDrivesAssignmentProcedure, resolveKhmdhsNoticeAssignmentProcedure } from './khmdhsNoticeFields';
 import { projectHasKhmdhsRequestData } from './khmdhsRequestFields';
 import { projectHasKhmdhsAwardData } from './khmdhsAwardFields';
@@ -228,10 +229,27 @@ function formContractFieldEmpty(project, fieldKey, contractIndex = null) {
   return !String(project[fieldKey === 'amount' ? 'contractAmount' : 'contractDate'] || '').trim();
 }
 
+/** Χωρίς δημοσιευμένη σύμβαση το πεδίο μένει χειροκίνητο, ακόμη κι αν ο έλεγχος δεν έχει δική του γραμμή. */
+function formHasKhmdhsContractDocument(project, contractIndex = null) {
+  if (!project) return false;
+  if (contractIndex != null) {
+    const row = project.contracts?.[contractIndex];
+    return khmdhsAdamLooksLikeContract(
+      row?.khmdhsAdam,
+      pickKhmdhsContractSnapshot(row?.khmdhsContractSnapshot)
+    );
+  }
+  return khmdhsAdamLooksLikeContract(
+    project.khmdhsAdam,
+    pickKhmdhsContractSnapshot(project.khmdhsContractSnapshot)
+  );
+}
+
 /** Κρύβει ημερομηνία σύμβασης μόνο αν είναι πλήρης στο ΚΗΜΔΗΣ */
 export function formKhmdhsHidesManualContractDate(project, contractIndex = null) {
   if (!project) return false;
   if (formContractFieldEmpty(project, 'date', contractIndex)) return false;
+  if (!formHasKhmdhsContractDocument(project, contractIndex)) return false;
   if (hasFieldOverride(
     project,
     contractIndex != null ? `contract:${contractIndex}:date` : 'contractDate'
@@ -255,6 +273,7 @@ export function formKhmdhsHidesManualContractDate(project, contractIndex = null)
 export function formKhmdhsHidesManualContractAmount(project, contractIndex = null) {
   if (!project) return false;
   if (formContractFieldEmpty(project, 'amount', contractIndex)) return false;
+  if (!formHasKhmdhsContractDocument(project, contractIndex)) return false;
   if (hasFieldOverride(
     project,
     contractIndex != null ? `contract:${contractIndex}:amount` : 'contractAmount'

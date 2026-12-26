@@ -27,6 +27,11 @@ import khmdhsRefresh from '../../app/core/khmdhsRefresh';
 import portalCatalog from '../../app/core/portalCatalog';
 import subprojectCard from '../../app/core/subprojectCard';
 import KhmdhsFormStageResults, { projectHasKhmdhsFormResults } from './KhmdhsFormStageResults';
+import {
+  MANUAL_CONTRACT_ENTRY_HINT,
+  projectHasManualContractEntry,
+  readManualContractFileRef,
+} from '../utils/khmdhsManualContract';
 import KhmdhsChainRefreshDialog from './KhmdhsChainRefreshDialog';
 import KhmdhsContractExpiryPromptDialog from './KhmdhsContractExpiryPromptDialog';
 import KhmdhsDocumentRegistryModal from './KhmdhsDocumentRegistryModal';
@@ -1053,6 +1058,18 @@ const ContractBoxTitle = styled.div`
   letter-spacing: 0.02em;
 `;
 
+const ManualContractNote = styled.div`
+  margin: -0.15rem 0 0.55rem;
+  padding: 0.4rem 0.65rem;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+`;
+
 const SupplementaryBox = styled(ContractBox)`
   border-left-color: #16a34a;
   border-color: rgba(22, 163, 74, 0.22);
@@ -2065,6 +2082,14 @@ function SubprojectDetailModal({
         {project.implementationForm === 'Μια Σύμβαση' && (
           <ContractBox>
             <ContractBoxTitle>Σύμβαση</ContractBoxTitle>
+            {projectHasManualContractEntry(project) && (
+              <ManualContractNote>
+                {MANUAL_CONTRACT_ENTRY_HINT}
+                {readManualContractFileRef(project).fileName
+                  ? ` Αρχείο: ${readManualContractFileRef(project).fileName}`
+                  : ''}
+              </ManualContractNote>
+            )}
             <FieldGrid>
               <Field>
                 <FieldLabel>Ημερομηνία Υπογραφής</FieldLabel>
@@ -2101,6 +2126,14 @@ function SubprojectDetailModal({
           return (
           <ContractBox key={index}>
             <ContractBoxTitle>Σύμβαση {index + 1}</ContractBoxTitle>
+            {projectHasManualContractEntry(project, index) && (
+              <ManualContractNote>
+                {MANUAL_CONTRACT_ENTRY_HINT}
+                {readManualContractFileRef(project, index).fileName
+                  ? ` Αρχείο: ${readManualContractFileRef(project, index).fileName}`
+                  : ''}
+              </ManualContractNote>
+            )}
             <FieldGrid>
               <Field>
                 <FieldLabel>Ημερομηνία Υπογραφής</FieldLabel>

@@ -1352,6 +1352,12 @@ function ProjectCard({
           </MetaCell>
         )}
       </MetaGrid>
+      {row.manualEntry ? (
+        <AmendmentsLine>
+          {row.manualLabel}
+          {row.manualFileName ? ` · αρχείο: ${row.manualFileName}` : ''}
+        </AmendmentsLine>
+      ) : null}
       {row.amendmentsLine ? (
         <AmendmentsLine>Τροποποιήσεις / παρατάσεις: {row.amendmentsLine}</AmendmentsLine>
       ) : null}

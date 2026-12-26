@@ -6130,13 +6130,13 @@ ipcMain.handle('send-user-message-email', async (_event, payload = {}) => {
   }
 });
 
-ipcMain.handle('open-file-dialog', async () => {
+ipcMain.handle('open-file-dialog', async (_event, options = {}) => {
   const queued = takeE2EOpenFiles();
   if (queued) {
     return { canceled: queued.length === 0, filePaths: queued };
   }
   const opts = {
-    properties: ['openFile', 'multiSelections'],
+    properties: options && options.multiple === false ? ['openFile'] : ['openFile', 'multiSelections'],
     filters: [
       { name: 'Όλα τα Αρχεία', extensions: ['pdf', 'doc', 'docx'] },
       { name: 'PDF Files', extensions: ['pdf'] },
@@ -6330,9 +6330,23 @@ ipcMain.handle('get-subproject-files', async (event, projectId, subprojectId) =>
              pdfFiles = files.filter(file => file.toLowerCase().endsWith('.pdf'));
            }
     
+    let allFileNames = [];
+    try {
+      allFileNames = fs.readdirSync(filesDir).filter((name) => {
+        try {
+          return fs.statSync(path.join(filesDir, name)).isFile();
+        } catch (_err) {
+          return false;
+        }
+      });
+    } catch (_err) {
+      allFileNames = [];
+    }
+
     return { 
       files: pdfFiles, 
-      fileGroups: fileGroups 
+      fileGroups: fileGroups,
+      allFileNames,
     };
   } catch (error) {
     console.error('Error getting files:', error);

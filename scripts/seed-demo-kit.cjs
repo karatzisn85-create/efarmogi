@@ -13,7 +13,7 @@ const { hashPassword } = require('../public/passwordAuth');
 const { upsertProjectsIndexEntry } = require('../public/projectsIndex');
 
 const ROOT = path.join(__dirname, '..');
-const DEMO_DIR = path.join(ROOT, 'Παρουσίαση', 'Κιτ Εξόδου', 'ERGOHUB δεδομένα - Επίδειξη');
+const DEMO_DIR = path.join(ROOT, 'Παρουσίαση', 'Κιτ Εξόδου', 'Πηγές κιτ (εργασία)', 'ERGOHUB δεδομένα - Επίδειξη');
 const DEMO_PASSWORD = 'DemoPass12!';
 
 const REPLACEMENTS = [

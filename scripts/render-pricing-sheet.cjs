@@ -7,8 +7,9 @@ const { pathToFileURL } = require('url');
 const { chromium } = require('playwright');
 
 const root = path.join(__dirname, '..');
-const htmlPath = path.join(root, 'Παρουσίαση', 'Κιτ Εξόδου', '02 - Πακέτο τιμής', 'index.html');
-const outPath = path.join(root, 'Παρουσίαση', 'Κιτ Εξόδου', '02 - Πακέτο τιμής ERGOHUB.pdf');
+const kit = path.join(root, 'Παρουσίαση', 'Κιτ Εξόδου');
+const htmlPath = path.join(kit, 'Πηγές κιτ (εργασία)', '02 - Πακέτο τιμής', 'index.html');
+const outPath = path.join(kit, 'PDF για παρουσίαση και πώληση', '02 - Πακέτο τιμής ERGOHUB.pdf');
 
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge' });

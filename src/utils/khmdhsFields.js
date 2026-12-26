@@ -8,6 +8,11 @@ import {
 } from './projectAmountUtils';
 import { SYMV_CHAIN_ROLE } from './khmdhsSymvChainPlanner';
 
+function displayEntryLooksLikeContract(adam, snapshot) {
+  if (snapshot) return true;
+  return /^\d{2}SYMV\d{9}$/i.test(String(adam || '').trim().replace(/\*+$/, ''));
+}
+
 export function emptyKhmdhsOnContract() {
   return {
     khmdhsAdam: '',
@@ -21,6 +26,7 @@ export function emptyKhmdhsOnContract() {
 export function normalizeContractRow(contract) {
   const c = contract && typeof contract === 'object' ? contract : {};
   return {
+    ...c,
     date: c.date != null ? String(c.date) : '',
     amount: c.amount != null ? String(c.amount) : '',
     apeAmount: c.apeAmount != null ? String(c.apeAmount) : '',
@@ -423,11 +429,11 @@ export function getKhmdhsDisplayEntries(project) {
         storedDate: String(c?.date || '').trim(),
         storedEndDate: String(c?.contractEndDate || '').trim(),
       }))
-      .filter((e) => e.adam || e.snapshot);
+      .filter((e) => displayEntryLooksLikeContract(e.adam, e.snapshot));
   }
   const adam = String(project.khmdhsAdam || '').trim();
   const snapshot = project.khmdhsContractSnapshot || null;
-  if (!adam && !snapshot) return [];
+  if (!displayEntryLooksLikeContract(adam, snapshot)) return [];
   return [
     {
       contractIndex: null,

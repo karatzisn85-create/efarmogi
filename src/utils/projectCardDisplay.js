@@ -23,6 +23,11 @@ import {
   getEffectiveChainKind,
 } from './khmdhsChainActions';
 import { resolveContractEndDateIso } from './procurementCalendarEvents';
+import {
+  MANUAL_CONTRACT_ENTRY_LABEL,
+  projectHasManualContractEntry,
+  readManualContractFileRef,
+} from './khmdhsManualContract';
 
 import contractorRegistry from '../../app/core/contractorRegistry';
 
@@ -132,10 +137,15 @@ function buildSingleContractRow(project) {
 
   const contractor = pickContractor(entry?.snapshot || project.khmdhsContractSnapshot);
 
+  const manual = projectHasManualContractEntry(project);
+  const manualFile = manual ? readManualContractFileRef(project) : null;
   return {
     label: null,
     date: project.contractDate || '',
     amount: project.contractAmount || '',
+    manualEntry: manual,
+    manualLabel: manual ? MANUAL_CONTRACT_ENTRY_LABEL : '',
+    manualFileName: manualFile?.fileName || '',
     apeAmount: getLatestContractApeAmount(project, 0) || project.apeAmount || '',
     contractorName: contractor.name,
     contractorVat: contractor.vat,
@@ -151,10 +161,15 @@ function buildMultiContractRow(project, contract, index) {
   const chainHistory = contract.khmdhsContractChainHistory || [];
   const contractor = pickContractor(contract.khmdhsContractSnapshot);
 
+  const manual = projectHasManualContractEntry(project, index);
+  const manualFile = manual ? readManualContractFileRef(project, index) : null;
   return {
     label: `Σύμβαση ${index + 1}`,
     date: contract.date || '',
     amount: contract.amount || '',
+    manualEntry: manual,
+    manualLabel: manual ? MANUAL_CONTRACT_ENTRY_LABEL : '',
+    manualFileName: manualFile?.fileName || '',
     apeAmount: getLatestContractApeAmount(project, index) || contract.apeAmount || '',
     contractorName: contractor.name,
     contractorVat: contractor.vat,

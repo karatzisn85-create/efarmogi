@@ -1,5 +1,6 @@
 import React from 'react';
 import styled, { keyframes } from 'styled-components';
+import { formatKhmdhsOverrideDisplay } from '../utils/khmdhsFieldOverrides';
 
 const fadeIn = keyframes`
   from { opacity: 0; }
@@ -144,9 +145,8 @@ const SecondaryBtn = styled(Btn)`
   border: 1px solid rgba(148, 163, 184, 0.45);
 `;
 
-function displayVal(value) {
-  const s = String(value ?? '').trim();
-  return s || '—';
+function displayVal(value, fieldKey) {
+  return formatKhmdhsOverrideDisplay(value, fieldKey);
 }
 
 /**
@@ -177,11 +177,11 @@ export default function KhmdhsPreSaveOverridesModal({
               <CompareGrid>
                 <CompareBox>
                   <CompareLabel>Από ΚΗΜΔΗΣ</CompareLabel>
-                  <CompareValue>{displayVal(item.khmdhsValue)}</CompareValue>
+                  <CompareValue>{displayVal(item.khmdhsValue, item.fieldKey)}</CompareValue>
                 </CompareBox>
                 <CompareBox $highlight>
                   <CompareLabel>Δική σας τιμή</CompareLabel>
-                  <CompareValue>{displayVal(item.value)}</CompareValue>
+                  <CompareValue>{displayVal(item.value, item.fieldKey)}</CompareValue>
                 </CompareBox>
               </CompareGrid>
               {item.comment ? (

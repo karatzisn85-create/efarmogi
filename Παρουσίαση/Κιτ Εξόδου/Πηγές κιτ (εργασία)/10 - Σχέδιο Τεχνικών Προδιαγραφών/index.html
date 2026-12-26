@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <title>ERGOHUB — Σχέδιο Τεχνικών Προδιαγραφών</title>
+  <style>
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-400.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-400-el.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-500.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-500-el.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-600.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-600-el.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400-el.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-500.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-500-el.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-600.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-600-el.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400i.woff2") format("woff2");
+      font-weight: 400; font-style: italic; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400i-el.woff2") format("woff2");
+      font-weight: 400; font-style: italic; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+
+    :root {
+      --ink: #1b1730;
+      --indigo: #3730a3;
+      --accent: #3730a3;
+      --body: #243044;
+      --muted: #5c6578;
+      --line: #e4e2ee;
+      --rail: #1a1b4b;
+      --card: #f8fafc;
+      --soft: #f4f3f9;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Source Sans 3", "Segoe UI", sans-serif;
+      color: var(--body);
+      background: #eceaf3;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @page { size: A4; margin: 0; }
+
+    .page {
+      position: relative;
+      width: 210mm;
+      height: 297mm;
+      overflow: hidden;
+      background: #fff;
+      page-break-after: always;
+      break-after: page;
+    }
+    .page:last-child { page-break-after: auto; break-after: auto; }
+
+    .rail {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 9mm;
+      background: var(--rail);
+    }
+    .spine {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 9mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .spine span {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 6.8pt;
+      font-weight: 500;
+      letter-spacing: 0.2em;
+    }
+
+    .sheet {
+      height: 100%;
+      padding: 9mm 12mm 8mm 16mm;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .run {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 1.5mm;
+      border-bottom: 0.4pt solid var(--line);
+      margin-bottom: 3mm;
+      font-size: 7pt;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #6d6894;
+    }
+    .run b { color: var(--indigo); letter-spacing: 0.14em; }
+
+    .eyebrow {
+      margin: 0 0 0.8mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: italic;
+      font-size: 8.5pt;
+      color: var(--accent);
+    }
+
+    h1 {
+      margin: 0 0 2.2mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 16.5pt;
+      line-height: 1.12;
+      color: var(--ink);
+    }
+
+    .purpose {
+      margin: 0 0 3mm;
+      padding: 2.4mm 3mm;
+      background: var(--card);
+      border: 0.4pt solid var(--line);
+      border-left: 1.6pt solid var(--indigo);
+      border-radius: 1.8mm;
+      font-size: 7.6pt;
+      line-height: 1.4;
+      color: var(--body);
+    }
+
+    .block { margin-bottom: 3mm; }
+
+    .section-tag {
+      display: block;
+      margin: 0 0 1mm;
+      font-size: 6.6pt;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    h2 {
+      margin: 0 0 1.4mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-size: 11pt;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    p.body {
+      margin: 0;
+      font-size: 8.2pt;
+      line-height: 1.4;
+      color: var(--body);
+    }
+
+    .card {
+      background: var(--card);
+      border: 0.4pt solid var(--line);
+      border-left: 1.6pt solid var(--indigo);
+      border-radius: 1.8mm;
+      padding: 2.2mm 2.8mm;
+      margin-bottom: 2mm;
+    }
+    .card:last-child { margin-bottom: 0; }
+
+    .card-title {
+      margin: 0 0 1.2mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 9pt;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    ul.points {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    ul.points li {
+      position: relative;
+      padding: 0.7mm 0 0.7mm 3.6mm;
+      font-size: 7.7pt;
+      line-height: 1.35;
+      color: var(--body);
+      border-bottom: 0.3pt solid #eeedf4;
+    }
+    ul.points li:last-child { border-bottom: none; padding-bottom: 0; }
+    ul.points li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 2.4mm;
+      width: 1.4mm;
+      height: 1.4mm;
+      border-radius: 50%;
+      background: #a5b4fc;
+    }
+
+    .note {
+      margin-top: auto;
+      padding-top: 2mm;
+      border-top: 0.4pt solid var(--line);
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: italic;
+      font-size: 7pt;
+      line-height: 1.35;
+      color: #8a849f;
+    }
+
+    .foot-run {
+      margin-top: auto;
+      padding-top: 2mm;
+      border-top: 0.4pt solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      font-size: 7pt;
+      color: #8a849f;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Σελίδα 1 -->
+  <section class="page">
+    <div class="rail"></div>
+    <div class="spine"><span>ERGOHUB · ΤΕΧΝΙΚΕΣ ΠΡΟΔΙΑΓΡΑΦΕΣ</span></div>
+    <div class="sheet">
+      <div class="run">
+        <b>ERGOHUB</b>
+        <span>Τεχνικές προδιαγραφές · Δήμος / ΟΤΑ</span>
+      </div>
+
+      <p class="eyebrow">Σχέδιο προς αξιοποίηση</p>
+      <h1>Σχέδιο Τεχνικών Προδιαγραφών</h1>
+
+      <p class="purpose">
+        Το παρόν συντάσσεται σε ουδέτερη θεσμική γλώσσα, συμβατή με τις διαδικασίες προμηθειών
+        του Δημοσίου (Ν. 4412/2016), ώστε να μπορεί να αξιοποιηθεί από την Τεχνική Υπηρεσία
+        και το Τμήμα Προμηθειών Δήμου / ΟΤΑ ως βάση για τη σύνταξη Πρωτογενούς Αιτήματος
+        και σχετικών τευχών τεχνικών προδιαγραφών.
+      </p>
+
+      <div class="block">
+        <div class="section-tag">1 · Αντικείμενο</div>
+        <h2>Αντικείμενο προμήθειας / υπηρεσίας</h2>
+        <p class="body">
+          Προμήθεια άδειας χρήσης λογισμικού ολοκληρωμένης διαχείρισης τεχνικών έργων,
+          προμηθειών, υπηρεσιών και μελετών της Τεχνικής Υπηρεσίας Δήμου / ΟΤΑ, μαζί με
+          υπηρεσίες εγκατάστασης, αρχικής παραμετροποίησης, εκπαίδευσης χρηστών και
+          τεχνικής υποστήριξης / ενημερώσεων για δώδεκα (12) μήνες.
+        </p>
+      </div>
+
+      <div class="block">
+        <div class="section-tag">2 · Αρχιτεκτονική</div>
+        <h2>Αρχιτεκτονική και ασφάλεια δεδομένων</h2>
+        <div class="card" style="margin-top:1.5mm;">
+          <ul class="points">
+            <li>Επιτραπέζια εφαρμογή για λειτουργικό σύστημα Microsoft Windows, εγκαθιστώμενη σε σταθμούς εργασίας της υπηρεσίας.</li>
+            <li>Αποθήκευση δεδομένων και εγγράφων αποκλειστικά σε κοινόχρηστο δικτυακό φάκελο εντός της υποδομής του Δήμου / ΟΤΑ, χωρίς φιλοξενία του χαρτοφυλακίου σε εξωτερικό cloud του παρόχου.</li>
+            <li>Μηχανισμός κλειδώματος επεξεργασίας για την προστασία από ταυτόχρονες συγκρουόμενες τροποποιήσεις της ίδιας οντότητας ή κάρτας υποέργου.</li>
+            <li>Τέσσερις (4) διακριτοί ρόλοι χρηστών με διαβαθμισμένα δικαιώματα πρόσβασης και ενεργειών.</li>
+            <li>Κρυπτογραφημένη αποθήκευση κωδικών πρόσβασης.</li>
+            <li>Καταγραφή ιστορικού κρίσιμων ενεργειών (audit log).</li>
+            <li>Εργαλείο δημιουργίας αντιγράφων ασφαλείας, ελέγχου ακεραιότητας και επαναφοράς.</li>
+            <li>Μηχανισμός αυτόματης λήψης ενημερώσεων εκδόσεων του λογισμικού.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="block" style="margin-bottom:0;">
+        <div class="section-tag">3 · Λειτουργίες</div>
+        <h2>Απαιτούμενες λειτουργικές ενότητες</h2>
+        <div class="card" style="margin-top:1.5mm;">
+          <div class="card-title">3.1 Καρτέλα έργου / υποέργου</div>
+          <ul class="points">
+            <li>Παρακολούθηση ανά φάση ζωής (ωρίμανση, ανάθεση / σύναψη σύμβασης, εκτέλεση, ολοκλήρωση, αποπληρωμή) με δυνατότητα καταχώρισης κωδικών ΚΑ / Α.Λ.Ε. / MIS όπου εφαρμόζονται.</li>
+            <li>Οικονομικά και χρηματοδοτικά στοιχεία, χρέωση επιβλεπόντων μηχανικών και οργανωμένη αρχειοθέτηση εγγράφων σε ομάδες φακέλων.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="foot-run">
+        <span>ERGOHUB</span>
+        <span>Σελίδα 1 από 2</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Σελίδα 2 -->
+  <section class="page">
+    <div class="rail"></div>
+    <div class="spine"><span>ERGOHUB · ΤΕΧΝΙΚΕΣ ΠΡΟΔΙΑΓΡΑΦΕΣ</span></div>
+    <div class="sheet">
+      <div class="run">
+        <b>ERGOHUB</b>
+        <span>Τεχνικές προδιαγραφές · συνέχεια</span>
+      </div>
+
+      <div class="block">
+        <div class="section-tag">3 · Λειτουργίες (συνέχεια)</div>
+        <h2>Απαιτούμενες λειτουργικές ενότητες</h2>
+
+        <div class="card" style="margin-top:1.5mm;">
+          <div class="card-title">3.2 Διασύνδεση με ΚΗΜΔΗΣ και Διαύγεια</div>
+          <ul class="points">
+            <li>Αυτοματοποιημένη άντληση και διασύνδεση στοιχείων από το ΚΗΜΔΗΣ μέσω ΑΔΑΜ, καλύπτοντας ενδεικτικά: αίτημα, ανάληψη υποχρέωσης, δημοσίευση / διαγωνισμό, ανάθεση, σύμβαση, τροποποιήσεις, παρατάσεις και εντάλματα πληρωμών.</li>
+            <li>Άντληση στοιχείων από τη Διαύγεια μέσω ΑΔΑ, με δυνατότητα φύλαξης του σχετικού εγγράφου όπου παρέχεται.</li>
+            <li>Έλεγχος ποιότητας / πληρότητας δεδομένων και επισήμανση πιθανής μη συμμόρφωσης με τον κανόνα των δώδεκα (12) μηνών σε απευθείας αναθέσεις έργου ή μελέτης.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-title">3.3 Διαδικασίες πριν και μετά τη σύμβαση</div>
+          <ul class="points">
+            <li>Διαχείριση Προσκλήσεων χρηματοδότησης, Εντάξεων και Εγκρίσεων διάθεσης πίστωσης, με δυνατότητα σύνδεσης με το ίδιο υποέργο.</li>
+            <li>Μητρώο Ωρίμανσης με παρακολούθηση ΑΕΠΟ, Μητρώο Μελετών, Επιχειρησιακό Πρόγραμμα, Μητρώο Αναδόχων (εγγυητικές, παραλαβές, χρόνος εγγύησης) και Ημερολόγιο Εργοταξίου.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-title">3.4 Οριζόντιες λειτουργίες οργάνωσης και αναφοράς</div>
+          <ul class="points">
+            <li>Κεντρικό Ημερολόγιο Προθεσμιών με δυνατότητα αυτοματοποιημένων ειδοποιήσεων μέσω email.</li>
+            <li>Χώροι συνεργασίας ομάδων (ανάθεση εργασιών).</li>
+            <li>Εξαγωγή Τεχνικού Προγράμματος και στατιστικών στοιχείων σε μορφότυπους PDF / Excel.</li>
+            <li>Απολογισμός τεχνικού έργου δημοτικής περιόδου.</li>
+            <li>Προαιρετική Πύλη Διαφάνειας προς δημότες (εξαγωγή δημόσιας πληροφορίας).</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="block">
+        <div class="section-tag">4 · Υλοποίηση</div>
+        <h2>Υπηρεσίες υλοποίησης και υποστήριξης</h2>
+        <div class="card" style="margin-top:1.5mm;">
+          <ul class="points">
+            <li>Εγκατάσταση της εφαρμογής στους προβλεπόμενους σταθμούς εργασίας και ρύθμιση του κοινόχρηστου φακέλου δεδομένων του Δήμου / ΟΤΑ.</li>
+            <li>Παραμετροποίηση χρηστών και ρόλων πρόσβασης.</li>
+            <li>Εκπαίδευση του προσωπικού της Τεχνικής Υπηρεσίας.</li>
+            <li>Τεχνική υποστήριξη και παροχή ενημερώσεων / διορθώσεων για δώδεκα (12) μήνες από την έναρξη της άδειας χρήσης.</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="note">
+        Το παρόν αποτελεί σχέδιο τεχνικών προδιαγραφών προς προσαρμογή από τον αναθέτοντα φορέα.
+        Δεν υποκαθιστά νομική γνωμοδότηση ούτε τελικό τεύχος διακήρυξης. Τυχόν ειδικές απαιτήσεις
+        του Δήμου / ΟΤΑ ενσωματώνονται κατά τη σύνταξη του Πρωτογενούς Αιτήματος.
+      </p>
+    </div>
+  </section>
+
+</body>
+</html>

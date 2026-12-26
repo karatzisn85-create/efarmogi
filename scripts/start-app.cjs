@@ -9,7 +9,7 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const DEMO_DIR = path.join(ROOT, 'Παρουσίαση', 'Κιτ Εξόδου', 'ERGOHUB δεδομένα - Επίδειξη');
+const DEMO_DIR = path.join(ROOT, 'Παρουσίαση', 'Κιτ Εξόδου', 'Πηγές κιτ (εργασία)', 'ERGOHUB δεδομένα - Επίδειξη');
 
 function isDemoArg(argv) {
   return (argv || []).slice(2).some((arg) => String(arg).toLowerCase() === 'demo');

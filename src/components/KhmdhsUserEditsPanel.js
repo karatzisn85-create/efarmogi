@@ -5,6 +5,7 @@ import {
   getActiveKhmdhsOverrides,
   formatJournalActionLabel,
   ensureKhmdhsUserEdits,
+  formatKhmdhsOverrideDisplay,
 } from '../utils/khmdhsFieldOverrides';
 
 const Panel = styled.div`
@@ -106,9 +107,8 @@ const JournalLine = styled.div`
   padding: 0.15rem 0;
 `;
 
-function formatDisplayValue(value) {
-  const s = String(value ?? '').trim();
-  return s || '—';
+function formatDisplayValue(value, fieldKey) {
+  return formatKhmdhsOverrideDisplay(value, fieldKey);
 }
 
 /**
@@ -135,9 +135,9 @@ export default function KhmdhsUserEditsPanel({ formData, onRevert, onCommentChan
           <EntryText>
             <strong>{item.label || item.fieldKey}</strong>
             <br />
-            Δική σας τιμή: {formatDisplayValue(item.value)}
+            Δική σας τιμή: {formatDisplayValue(item.value, item.fieldKey)}
             <br />
-            Από ΚΗΜΔΗΣ: {formatDisplayValue(item.khmdhsValue)}
+            Από ΚΗΜΔΗΣ: {formatDisplayValue(item.khmdhsValue, item.fieldKey)}
             {typeof onCommentChange === 'function' && (
               <CommentInput
                 rows={2}
@@ -176,7 +176,7 @@ export default function KhmdhsUserEditsPanel({ formData, onRevert, onCommentChan
             <JournalLine key={entry.id}>
               {formatJournalActionLabel(entry)} — {entry.label || entry.fieldKey}
               {entry.from || entry.to
-                ? `: ${formatDisplayValue(entry.from)} → ${formatDisplayValue(entry.to)}`
+                ? `: ${formatDisplayValue(entry.from, entry.fieldKey)} → ${formatDisplayValue(entry.to, entry.fieldKey)}`
                 : ''}
             </JournalLine>
           ))}

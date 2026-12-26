@@ -21,6 +21,7 @@ import {
 import {
   formKhmdhsHidesManualAssignmentProcedure,
   formKhmdhsHidesManualContractDate,
+  formKhmdhsHidesManualContractAmount,
   formKhmdhsHidesManualContractEndDate,
   formKhmdhsHidesManualProcessStart,
   formKhmdhsHidesManualProjectBudget,
@@ -344,6 +345,27 @@ describe('khmdhs review amount protection', () => {
         date: '2025-04-01',
       }),
     ]);
+  });
+
+  test('χωρίς σύμβαση στο ΚΗΜΔΗΣ η χειροκίνητη ημερομηνία μένει ορατή όσο πληκτρολογείται', () => {
+    const form = {
+      implementationForm: 'Μια Σύμβαση',
+      contractDate: '0202-08-10',
+      contractAmount: '36.828,00',
+      khmdhsAdam: '',
+      khmdhsContractSnapshot: null,
+      khmdhsUserEdits: { fieldOverrides: {}, excludedChainAdams: [], journal: [] },
+      khmdhsDataQualityReview: {
+        items: [
+          { fieldId: 'projectBudget', status: KHMDHS_REVIEW_STATUS.COMPLETE },
+          { fieldId: 'assignmentProcedure', status: KHMDHS_REVIEW_STATUS.COMPLETE },
+          { fieldId: 'contractProcessStartDate', status: KHMDHS_REVIEW_STATUS.COMPLETE },
+          { fieldId: 'paymentsReconciliation', status: KHMDHS_REVIEW_STATUS.COMPLETE },
+        ],
+      },
+    };
+    expect(formKhmdhsHidesManualContractDate(form)).toBe(false);
+    expect(formKhmdhsHidesManualContractAmount(form)).toBe(false);
   });
 
   test('ημερομηνία από ΚΗΜΔΗΣ χωρίς γραμμή ελέγχου κλείνει, η χειροκίνητη μένει ανοιχτή', () => {

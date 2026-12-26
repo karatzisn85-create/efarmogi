@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <title>ERGOHUB — Τεχνικά χαρακτηριστικά &amp; ασφάλεια</title>
+  <style>
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-400.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-400-el.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-500.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-500-el.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-600.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Sans 3";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/sans-600-el.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400-el.woff2") format("woff2");
+      font-weight: 400; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-500.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-500-el.woff2") format("woff2");
+      font-weight: 500; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-600.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-600-el.woff2") format("woff2");
+      font-weight: 600; font-style: normal; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400i.woff2") format("woff2");
+      font-weight: 400; font-style: italic; font-display: block;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Source Serif 4";
+      src: url("../05 Υλικό παρουσίασης/φακελος/fonts/serif-400i-el.woff2") format("woff2");
+      font-weight: 400; font-style: italic; font-display: block;
+      unicode-range: U+0370-03FF;
+    }
+
+    :root {
+      --ink: #1b1730;
+      --indigo: #3730a3;
+      --accent: #3730a3;
+      --body: #243044;
+      --muted: #5c6578;
+      --line: #e4e2ee;
+      --rail: #1a1b4b;
+      --card: #f8fafc;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Source Sans 3", "Segoe UI", sans-serif;
+      color: var(--body);
+      background: #eceaf3;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @page { size: A4; margin: 0; }
+
+    .page {
+      position: relative;
+      width: 210mm;
+      height: 297mm;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .rail {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 9mm;
+      background: var(--rail);
+    }
+    .spine {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      width: 9mm;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .spine span {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 6.4pt;
+      font-weight: 500;
+      letter-spacing: 0.16em;
+    }
+
+    .sheet {
+      height: 100%;
+      padding: 8.5mm 11.5mm 7.5mm 15.5mm;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .run {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 1.4mm;
+      border-bottom: 0.4pt solid var(--line);
+      margin-bottom: 2.4mm;
+      font-size: 6.8pt;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #6d6894;
+    }
+    .run b { color: var(--indigo); letter-spacing: 0.14em; }
+
+    .eyebrow {
+      margin: 0 0 0.7mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: italic;
+      font-size: 8pt;
+      color: var(--accent);
+    }
+
+    h1 {
+      margin: 0 0 1.4mm;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 15.5pt;
+      line-height: 1.12;
+      color: var(--ink);
+    }
+
+    .lead {
+      margin: 0 0 2.6mm;
+      font-size: 7.8pt;
+      line-height: 1.35;
+      color: var(--muted);
+    }
+
+    .cards {
+      display: flex;
+      flex-direction: column;
+      gap: 2.2mm;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .card {
+      background: var(--card);
+      border: 0.4pt solid var(--line);
+      border-left: 1.6pt solid var(--indigo);
+      border-radius: 1.8mm;
+      padding: 2.2mm 2.8mm 2.4mm;
+    }
+
+    .card-h {
+      display: flex;
+      align-items: baseline;
+      gap: 2mm;
+      margin-bottom: 1.2mm;
+    }
+
+    .badge {
+      flex: 0 0 auto;
+      width: 5.4mm;
+      height: 5.4mm;
+      border-radius: 50%;
+      background: var(--indigo);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 7.5pt;
+      line-height: 1;
+    }
+
+    .card-title {
+      font-family: "Source Serif 4", Palatino, serif;
+      font-weight: 600;
+      font-size: 9.2pt;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+
+    ul.points {
+      list-style: none;
+      margin: 0;
+      padding: 0 0 0 7.4mm;
+    }
+    ul.points li {
+      position: relative;
+      font-size: 7.5pt;
+      line-height: 1.32;
+      color: var(--body);
+      padding: 0.35mm 0;
+    }
+    ul.points li::before {
+      content: "";
+      position: absolute;
+      left: -3.2mm;
+      top: 2.3mm;
+      width: 1.3mm;
+      height: 1.3mm;
+      border-radius: 50%;
+      background: #a5b4fc;
+    }
+
+    .foot {
+      margin-top: 2.4mm;
+      padding-top: 1.8mm;
+      border-top: 0.4pt solid var(--line);
+      font-family: "Source Serif 4", Palatino, serif;
+      font-style: italic;
+      font-size: 6.8pt;
+      line-height: 1.35;
+      color: #8a849f;
+    }
+  </style>
+</head>
+<body>
+  <section class="page">
+    <div class="rail"></div>
+    <div class="spine"><span>ERGOHUB · ΤΕΧΝΙΚΕΣ ΑΠΑΙΤΗΣΕΙΣ &amp; GDPR</span></div>
+    <div class="sheet">
+      <div class="run">
+        <b>ERGOHUB</b>
+        <span>Τεχνικά χαρακτηριστικά &amp; ασφάλεια · IT</span>
+      </div>
+
+      <p class="eyebrow">Ενημερωτικό σημείωμα</p>
+      <h1>Τεχνικές απαιτήσεις, ασφάλεια &amp; GDPR</h1>
+      <p class="lead">
+        Συνοπτικό σημείωμα για το Τμήμα Πληροφορικής (IT) και τον Υπεύθυνο Προστασίας Δεδομένων (DPO)
+        του Δήμου / ΟΤΑ. Περιγράφει τις πραγματικές απαιτήσεις εγκατάστασης και το μοντέλο φύλαξης δεδομένων.
+      </p>
+
+      <div class="cards">
+        <div class="card">
+          <div class="card-h">
+            <div class="badge">1</div>
+            <div class="card-title">Απαιτήσεις σταθμών εργασίας</div>
+          </div>
+          <ul class="points">
+            <li>Λειτουργικό σύστημα: Microsoft Windows 10 ή Windows 11 (64-bit).</li>
+            <li>Μνήμη RAM: τουλάχιστον 4 GB (προτείνεται 8 GB).</li>
+            <li>Χώρος δίσκου: περίπου 500 MB ελεύθερος χώρος ανά σταθμό εργασίας για την εγκατάσταση της εφαρμογής.</li>
+            <li>Δεν απαιτείται εγκατάσταση βάσης δεδομένων (SQL) ούτε web server στον Δήμο.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div class="badge">2</div>
+            <div class="card-title">Αποθήκευση &amp; αντίγραφα ασφαλείας (Backup)</div>
+          </div>
+          <ul class="points">
+            <li>Τα δεδομένα (αρχεία JSON και έγγραφα) αποθηκεύονται σε έναν κοινόχρηστο δικτυακό φάκελο (SMB / NAS) στην υποδομή του Δήμου.</li>
+            <li>Ο φάκελος εντάσσεται απευθείας στην υφιστάμενη πολιτική αντιγράφων ασφαλείας του Δήμου.</li>
+            <li>Η εφαρμογή διαθέτει εσωτερικό εργαλείο δημιουργίας αντιγράφου, ελέγχου ακεραιότητας και επαναφοράς.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div class="badge">3</div>
+            <div class="card-title">Δικτυακή πρόσβαση (Firewall / Ports)</div>
+          </div>
+          <ul class="points">
+            <li>Απαιτούνται μόνο τυπικές <strong>εξερχόμενες</strong> κλήσεις HTTPS (θύρα 443) προς τα δημόσια APIs του ΚΗΜΔΗΣ και της Διαύγειας, καθώς και προς τον διακομιστή αυτόματων ενημερώσεων.</li>
+            <li>Για τις ειδοποιήσεις email απαιτείται εξερχόμενη σύνδεση SMTP (θύρα 587 ή 465), σύμφωνα με τις ρυθμίσεις αλληλογραφίας του Δήμου.</li>
+            <li>Δεν ανοίγουν εισερχόμενες πόρτες (inbound) στο δίκτυο του Δήμου για τη λειτουργία της εφαρμογής.</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div class="badge">4</div>
+            <div class="card-title">Ασφάλεια &amp; συμμόρφωση GDPR</div>
+          </div>
+          <ul class="points">
+            <li>Μηδενική διαβίβαση του χαρτοφυλακίου / δεδομένων της υπηρεσίας σε εξωτερικό cloud του παρόχου για φιλοξενία.</li>
+            <li>Η προσπέλαση αρχείων περιορίζεται αυστηρά εντός του φακέλου δεδομένων που ορίζει ο Δήμος.</li>
+            <li>Κρυπτογραφημένη αποθήκευση κωδικών πρόσβασης.</li>
+            <li>Έλεγχος δικαιωμάτων στον πυρήνα της εφαρμογής (τέσσερις διακριτοί ρόλοι) και πλήρες ιστορικό κρίσιμων ενεργειών (audit log).</li>
+          </ul>
+        </div>
+      </div>
+
+      <p class="foot">
+        Το παρόν συνοδεύει το Σχέδιο Τεχνικών Προδιαγραφών του ERGOHUB. Αφορά τεχνική ενημέρωση IT / DPO
+        και δεν υποκαθιστά νομική γνωμοδότηση ή πολιτική προστασίας δεδομένων του φορέα.
+      </p>
+    </div>
+  </section>
+</body>
+</html>

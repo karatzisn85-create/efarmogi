@@ -72,14 +72,47 @@ export function isTrackedKhmdhsScalarField(field) {
   return TRACKED_SCALAR_FIELDS.has(field) || !!parseContractRowFieldKey(field);
 }
 
+/** Ημερομηνία που το πεδίο ημερομηνίας δείχνει όσο ο χρήστης πληκτρολογεί ακόμα το έτος. */
+export function isPartialKhmdhsDateInput(value) {
+  const match = String(value ?? '').trim().match(/^(\d{4})-\d{2}-\d{2}$/);
+  if (!match) return false;
+  const year = Number(match[1]);
+  return year < 1900 || year > 2200;
+}
+
+export function formatKhmdhsOverrideDisplay(value, fieldKey = '') {
+  const text = String(value ?? '').trim();
+  if (!text) return '—';
+  if (/date/i.test(String(fieldKey || '')) && /^\d{4}-\d{2}-\d{2}$/.test(text) && !isPartialKhmdhsDateInput(text)) {
+    const [year, month, day] = text.split('-');
+    return `${day}/${month}/${year}`;
+  }
+  return text;
+}
+
 function appendJournal(edits, entry) {
+  const previous = edits.journal || [];
+  const last = previous[0];
+  if (
+    last
+    && entry?.action === 'override'
+    && last.action === 'override'
+    && last.fieldKey === entry.fieldKey
+  ) {
+    const collapsed = [
+      { ...last, to: entry.to, at: new Date().toISOString() },
+      ...previous.slice(1),
+    ];
+    return { ...edits, journal: collapsed };
+  }
+
   const journal = [
     {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       at: new Date().toISOString(),
       ...entry,
     },
-    ...(edits.journal || []),
+    ...previous,
   ].slice(0, 80);
   return { ...edits, journal };
 }

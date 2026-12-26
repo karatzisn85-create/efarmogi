@@ -8,9 +8,10 @@ const { pathToFileURL } = require('url');
 const { chromium } = require('playwright');
 
 const root = path.join(__dirname, '..');
-const dir = path.join(root, 'Παρουσίαση', 'Κιτ Εξόδου', '05 Υλικό παρουσίασης', 'φακελος');
+const kit = path.join(root, 'Παρουσίαση', 'Κιτ Εξόδου');
+const dir = path.join(kit, 'Πηγές κιτ (εργασία)', '05 Υλικό παρουσίασης', 'φακελος');
 const htmlPath = path.join(dir, 'index.html');
-const outPath = path.join(root, 'Παρουσίαση', 'Κιτ Εξόδου', '05 Υλικό παρουσίασης', 'ERGOHUB - Φάκελος προϊόντος.pdf');
+const outPath = path.join(kit, 'PDF για παρουσίαση και πώληση', '05 - Φάκελος προϊόντος ERGOHUB.pdf');
 const previewDir = path.join(dir, '_preview');
 
 (async () => {

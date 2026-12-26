@@ -1,7 +1,11 @@
 /**
  * @jest-environment node
  */
-import { parseGreekAmountString, sumNonExtensionSupplementaryGross } from './khmdhsFields';
+import {
+  normalizeContractRow,
+  parseGreekAmountString,
+  sumNonExtensionSupplementaryGross,
+} from './khmdhsFields';
 
 describe('parseGreekAmountString', () => {
   test('ελληνική μορφή με χιλιάδες', () => {
@@ -22,6 +26,19 @@ describe('parseGreekAmountString', () => {
   test('μοναδική τελεία με 3 ψηφία είναι χιλιάδες, όχι δεκαδικό', () => {
     expect(parseGreekAmountString('162.000')).toBe(162000);
     expect(parseGreekAmountString('1.234')).toBe(1234);
+  });
+});
+
+describe('normalizeContractRow', () => {
+  test('κρατά το αρχείο της χειροκίνητης σύμβασης στη γραμμή', () => {
+    const row = normalizeContractRow({
+      date: '2026-08-10',
+      amount: '1000',
+      manualContractFileName: 'α.pdf',
+      apeEntries: [{ id: 'ape-1' }],
+    });
+    expect(row.manualContractFileName).toBe('α.pdf');
+    expect(row.apeEntries).toEqual([{ id: 'ape-1' }]);
   });
 });
 

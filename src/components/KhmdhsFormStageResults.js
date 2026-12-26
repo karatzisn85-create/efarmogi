@@ -11,6 +11,7 @@ import KhmdhsPaymentsDisplay from './KhmdhsPaymentsDisplay';
 import KhmdhsSymvChainTimeline from './KhmdhsSymvChainTimeline';
 import KhmdhsApeDisplay from './KhmdhsApeDisplay';
 import KhmdhsManualExtensionDisplay from './KhmdhsManualExtensionDisplay';
+import KhmdhsManualContractDisplay from './KhmdhsManualContractDisplay';
 import { getKhmdhsDisplayEntries } from '../utils/khmdhsFields';
 import {
   projectHasKhmdhsRequestData,
@@ -59,6 +60,10 @@ import {
 } from '../utils/khmdhsApeEntry';
 import { formatProjectAmountDisplay, getKhmdhsAmountSanityReference } from '../utils/projectAmountUtils';
 import { listContractExtensionEntries } from '../utils/khmdhsManualContractExtension';
+import {
+  MANUAL_CONTRACT_ENTRY_LABEL,
+  listManualContractStageEntries,
+} from '../utils/khmdhsManualContract';
 import KhmdhsApeEntryButton from './KhmdhsApeEntryButton';
 
 export function projectHasKhmdhsFormResults(project) {
@@ -258,6 +263,7 @@ export default function KhmdhsFormStageResults({
   onOpenManualExtension,
 }) {
   const contractEntries = useMemo(() => getKhmdhsDisplayEntries(project), [project]);
+  const manualContractEntries = useMemo(() => listManualContractStageEntries(project), [project]);
   const supplementaryEntries = useMemo(
     () => getKhmdhsSupplementaryStageEntries(project),
     [project]
@@ -284,10 +290,11 @@ export default function KhmdhsFormStageResults({
     if (projectHasKhmdhsNoticeData(project)) n += 1;
     n += Math.max(awardEntries.length, projectHasKhmdhsAwardData(project) ? 1 : 0);
     n += contractEntries.length;
+    n += manualContractEntries.length;
     n += supplementaryEntries.length;
     if (projectHasKhmdhsPaymentData(project)) n += 1;
     return n;
-  }, [project, commitDecisions, contractEntries, supplementaryEntries, awardEntries]);
+  }, [project, commitDecisions, contractEntries, manualContractEntries, supplementaryEntries, awardEntries]);
 
   if (!hasResults) return null;
 
@@ -551,6 +558,34 @@ export default function KhmdhsFormStageResults({
                 );
               })}
             </React.Fragment>
+          );
+        })}
+
+        {manualContractEntries.map((entry, idx) => {
+          const summary = [
+            MANUAL_CONTRACT_ENTRY_LABEL,
+            entry.date ? `υπογραφή ${entry.date}` : '',
+            entry.fileName ? `αρχείο ${entry.fileName}` : '',
+          ].filter(Boolean).join(' · ');
+          return (
+            <KhmdhsStageCard
+              key={`manual-symv-${entry.arrayIndex}`}
+              stageType="SYMV"
+              icon={LIFECYCLE_STAGE_META.SYMV.icon}
+              title={entry.label}
+              stepNumber={nextStep()}
+              statusLabel={MANUAL_CONTRACT_ENTRY_LABEL}
+              statusWarn
+              summary={summary}
+              scrollId={`stage-SYMV-manual-${idx}`}
+            >
+              <KhmdhsManualContractDisplay
+                project={project}
+                arrayIndex={entry.arrayIndex}
+                parentTitle={entry.label}
+                variant="detail"
+              />
+            </KhmdhsStageCard>
           );
         })}
 

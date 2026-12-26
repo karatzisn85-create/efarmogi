@@ -123,3 +123,9 @@ export function parseKhmdhsAdamType(adamRaw) {
   const m = /^(\d{2})([A-Z]{3,4})(\d{9})$/i.exec(String(adamRaw || '').trim());
   return m ? m[2].toUpperCase() : '';
 }
+
+/** Σύμβαση υπάρχει μόνο με ΑΔΑΜ SYMV ή με ανακτημένα στοιχεία σύμβασης. */
+export function khmdhsAdamLooksLikeContract(adam, snapshot = null) {
+  if (snapshot && typeof snapshot === 'object') return true;
+  return parseKhmdhsAdamType(adam) === 'SYMV';
+}

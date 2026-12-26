@@ -2,6 +2,20 @@
  * Μεταφορά δεδομένων ΚΗΜΔΗΣ όταν αλλάζει η μορφή υλοποίησης (Μια ↔ Πολλές).
  */
 
+import { khmdhsAdamLooksLikeContract, parseKhmdhsAdamType } from './khmdhsAdamGuidance';
+import { copyManualContractFileFields } from './khmdhsManualContract';
+
+function contractAdamForMigration(adam, snapshot) {
+  const value = String(adam || '').trim();
+  if (!value) return '';
+  return khmdhsAdamLooksLikeContract(value, snapshot) ? value : '';
+}
+
+function seedAdamAsContractAdam(seedAdam) {
+  const value = String(seedAdam || '').trim();
+  return parseKhmdhsAdamType(value) === 'SYMV' ? value : '';
+}
+
 const CONTRACT_SCOPED_FIELDS = new Set(['contractAmount', 'contractDate', 'contractEndDate']);
 
 function remapReviewKey(key, fromSuffix, toSuffix) {
@@ -75,28 +89,33 @@ export function migrateKhmdhsSingleToMultiForm(prev) {
   const contracts = [...(prev.contracts || [])];
 
   if (contracts.length === 0) {
-    contracts.push({
+    contracts.push(copyManualContractFileFields(prev, {
       date: prev.contractDate || '',
       amount: prev.contractAmount || '',
       apeAmount: prev.apeAmount || '',
       comments: prev.apeComments || '',
       contractEndDate: prev.contractEndDate || '',
-      khmdhsAdam: prev.khmdhsAdam || prev.khmdhsChainSeedAdam || '',
+      khmdhsAdam: contractAdamForMigration(prev.khmdhsAdam, prev.khmdhsContractSnapshot)
+        || seedAdamAsContractAdam(prev.khmdhsChainSeedAdam),
       khmdhsContractSnapshot: prev.khmdhsContractSnapshot || null,
       khmdhsContractFetchedAt: prev.khmdhsContractFetchedAt || '',
       khmdhsContractAmendments: amendments,
       khmdhsContractChainHistory: history,
-    });
+    }));
   } else {
     // Γραμμή ήδη υπάρχει — ξεκινάμε από αυτή και συμπληρώνουμε μόνο τα πεδία που λείπουν
-    contracts[0] = {
+    contracts[0] = copyManualContractFileFields(
+      contracts[0].manualContractFileName ? contracts[0] : prev,
+      {
       ...contracts[0],
       date: contracts[0].date || prev.contractDate || '',
       amount: contracts[0].amount || prev.contractAmount || '',
       apeAmount: contracts[0].apeAmount || prev.apeAmount || '',
       comments: contracts[0].comments || prev.apeComments || '',
       contractEndDate: contracts[0].contractEndDate || prev.contractEndDate || '',
-      khmdhsAdam: contracts[0].khmdhsAdam || prev.khmdhsAdam || prev.khmdhsChainSeedAdam || '',
+      khmdhsAdam: contractAdamForMigration(contracts[0].khmdhsAdam, contracts[0].khmdhsContractSnapshot)
+        || contractAdamForMigration(prev.khmdhsAdam, prev.khmdhsContractSnapshot)
+        || seedAdamAsContractAdam(prev.khmdhsChainSeedAdam),
       khmdhsContractSnapshot: contracts[0].khmdhsContractSnapshot || prev.khmdhsContractSnapshot || null,
       khmdhsContractFetchedAt: contracts[0].khmdhsContractFetchedAt || prev.khmdhsContractFetchedAt || '',
       khmdhsContractAmendments: contracts[0].khmdhsContractAmendments?.length
@@ -105,7 +124,8 @@ export function migrateKhmdhsSingleToMultiForm(prev) {
       khmdhsContractChainHistory: contracts[0].khmdhsContractChainHistory?.length
         ? contracts[0].khmdhsContractChainHistory
         : history,
-    };
+    }
+    );
   }
 
   next.contracts = contracts;
@@ -146,16 +166,19 @@ export function migrateKhmdhsMultiToSingleForm(prev) {
     next.contractEndDate = first.contractEndDate || prev.contractEndDate || '';
     next.apeAmount = first.apeAmount || '';
     next.apeComments = first.comments || '';
-    next.khmdhsAdam = first.khmdhsAdam || '';
+    next.khmdhsAdam = contractAdamForMigration(first.khmdhsAdam, first.khmdhsContractSnapshot);
     next.khmdhsContractSnapshot = first.khmdhsContractSnapshot || null;
     next.khmdhsContractFetchedAt = first.khmdhsContractFetchedAt || '';
-    next.khmdhsChainSeedAdam = first.khmdhsAdam || prev.khmdhsChainSeedAdam || '';
+    next.khmdhsChainSeedAdam = prev.khmdhsChainSeedAdam
+      || contractAdamForMigration(first.khmdhsAdam, first.khmdhsContractSnapshot)
+      || '';
     next.khmdhsContractAmendments = Array.isArray(first.khmdhsContractAmendments)
       ? first.khmdhsContractAmendments
       : [];
     next.khmdhsContractChainHistory = Array.isArray(first.khmdhsContractChainHistory)
       ? first.khmdhsContractChainHistory
       : [];
+    Object.assign(next, copyManualContractFileFields(first));
   }
   next.contracts = [];
 

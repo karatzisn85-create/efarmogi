@@ -34,6 +34,7 @@ import {
   emptyKhmdhsOnContract,
   isMultipleContractsForm,
   normalizeContractsFromProject,
+  parseGreekAmountString,
   resolveStoredApeAmount,
 } from '../utils/khmdhsFields';
 import {
@@ -88,6 +89,7 @@ import { syncPrimaryFundingFieldsFromSources, parseCoFinancingAmount } from '../
 import { getDefaultSubprojectPhaseTab } from '../utils/subprojectPhaseTabDefault';
 import {
   getKhmdhsAdamGuidance,
+  khmdhsAdamLooksLikeContract,
   khmdhsAdamTypeById,
   parseKhmdhsAdamType,
   KHMDHS_ADAM_TYPES,
@@ -214,6 +216,7 @@ import {
   clearAllKhmdhsUserEdits,
   emptyKhmdhsUserEdits,
   ensureKhmdhsUserEdits,
+  isPartialKhmdhsDateInput,
   hasFieldOverride,
   countActiveFieldOverrides,
   getActiveKhmdhsOverrides,
@@ -273,7 +276,17 @@ import { mergeSymvChainPlanIntoDataQualityReview, shouldMergeSymvPlanIntoDataQua
 import {
   shouldRouteAdamAsSupplementaryAdd,
   getStoredChainSeedAdam,
+  canSaveManualContractWithoutKhmdhsContract,
+  retrievedChainMissingContract,
 } from '../utils/khmdhsChainPresence';
+import {
+  applyManualContractFileToProject,
+  attachPendingManualContractFiles,
+  clearManualContractFileSourcePaths,
+  listManualContractFileNames,
+  removeManualContractFileFromProject,
+  removeManualContractFilesFromRows,
+} from '../utils/khmdhsManualContract';
 import { assessSupplementaryCrossAct } from '../utils/khmdhsSupplementaryAssess';
 import {
   buildFullKhmdhsPhaseBResetFields,
@@ -404,7 +417,7 @@ function resolveSingleKhmdhsForSave(formData, editingProject) {
   const fetchedAt = adam
     ? String(formData.khmdhsContractFetchedAt || editingProject?.khmdhsContractFetchedAt || '')
     : '';
-  if (!adam) {
+  if (!adam || !khmdhsAdamLooksLikeContract(adam, snapshot)) {
     return { khmdhsAdam: '', khmdhsContractSnapshot: null, khmdhsContractFetchedAt: '' };
   }
   return { khmdhsAdam: adam, khmdhsContractSnapshot: snapshot, khmdhsContractFetchedAt: fetchedAt };
@@ -418,7 +431,7 @@ function resolveContractKhmdhsRow(contract, existingContract) {
   const fetchedAt = adam
     ? String(contract?.khmdhsContractFetchedAt || existingContract?.khmdhsContractFetchedAt || '')
     : '';
-  if (!adam) {
+  if (!adam || !khmdhsAdamLooksLikeContract(adam, snapshot)) {
     return { ...contract, ...emptyKhmdhsOnContract() };
   }
   return {
@@ -1753,6 +1766,35 @@ const FileUploadHint = styled.p`
   color: #64748b;
   line-height: 1.45;
 `;
+
+function ManualContractFileBlock({
+  fileName,
+  onPick,
+  onRemove,
+  testId = 'btn-manual-contract-file',
+}) {
+  return (
+    <FormGroup fullWidth style={{ marginTop: '0.75rem' }}>
+      <Label>Αρχείο σύμβασης</Label>
+      <FieldHint style={{ marginBottom: '0.35rem' }}>
+        Προαιρετικό. Θα αποθηκευτεί στα αρχεία του υποέργου, στην ομάδα της σύμβασης.
+      </FieldHint>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
+        <SecondaryOutlineButton type="button" data-testid={testId} onClick={onPick}>
+          {fileName ? 'Αλλαγή αρχείου' : 'Επιλογή αρχείου'}
+        </SecondaryOutlineButton>
+        {fileName ? (
+          <>
+            <span style={{ fontSize: '0.84rem', color: '#334155' }}>{fileName}</span>
+            <SecondaryOutlineButton type="button" onClick={onRemove}>
+              Αφαίρεση
+            </SecondaryOutlineButton>
+          </>
+        ) : null}
+      </div>
+    </FormGroup>
+  );
+}
 
 const AddContractButton = styled.button`
   background: #28a745;
@@ -3434,11 +3476,16 @@ function ProjectForm({
         }
         (fd.contracts || []).forEach((contract, index) => {
           if (STATUSES_WITH_CONTRACT_FIELDS.includes(fd.projectStatus) && !contractRowHasKhmdhsData(contract)) {
-            newErrors[`khmdhsAdam${index}`] = 'Απαιτείται ανάκτηση ΑΔΑΜ για αυτή τη σύμβαση';
+            if (canSaveManualContractWithoutKhmdhsContract(fd, contract)) return;
+            newErrors[`khmdhsAdam${index}`] = retrievedChainMissingContract(fd, contract)
+              ? 'Το ΚΗΜΔΗΣ δεν έχει αυτή τη σύμβαση. Συμπληρώστε ημερομηνία και ποσό.'
+              : 'Απαιτείται ανάκτηση ΑΔΑΜ για αυτή τη σύμβαση';
           }
         });
-      } else {
-        newErrors.khmdhsChainSeedAdam = 'Απαιτείται επιτυχής ανάκτηση από ΚΗΜΔΗΣ (ΑΔΑΜ αλυσίδας)';
+      } else if (!canSaveManualContractWithoutKhmdhsContract(fd)) {
+        newErrors.khmdhsChainSeedAdam = retrievedChainMissingContract(fd)
+          ? 'Το ΚΗΜΔΗΣ δεν έχει δημοσιευμένη σύμβαση. Συμπληρώστε ημερομηνία και ποσό για να αποθηκευτεί η κάρτα.'
+          : 'Απαιτείται επιτυχής ανάκτηση από ΚΗΜΔΗΣ (ΑΔΑΜ αλυσίδας)';
       }
     }
 
@@ -3473,11 +3520,20 @@ function ProjectForm({
 
     if (includePhaseB && STATUSES_WITH_CONTRACT_FIELDS.includes(fd.projectStatus)) {
       if (fd.implementationForm === 'Μια Σύμβαση') {
+        if (fd.contractDate && isPartialKhmdhsDateInput(fd.contractDate)) {
+          newErrors.contractDate = 'Συμπληρώστε ολόκληρη την ημερομηνία υπογραφής';
+        }
+        if (fd.contractEndDate && isPartialKhmdhsDateInput(fd.contractEndDate)) {
+          newErrors.contractEndDate = 'Συμπληρώστε ολόκληρη την ημερομηνία λήξης';
+        }
         if (!formKhmdhsHidesManualContractDate(fd) && !fd.contractDate) {
           newErrors.contractDate = 'Απαιτείται ημερομηνία υπογραφής σύμβασης';
         }
         if (!formKhmdhsHidesManualContractAmount(fd) && !fd.contractAmount) {
           newErrors.contractAmount = 'Απαιτείται ποσό σύμβασης';
+        }
+        if (!formKhmdhsHidesManualContractAmount(fd) && fd.contractAmount && !(parseGreekAmountString(fd.contractAmount) > 0)) {
+          newErrors.contractAmount = 'Συμπληρώστε έγκυρο ποσό σύμβασης';
         }
         if (formKhmdhsHidesManualContractDate(fd) && !fd.contractDate) {
           newErrors.contractDate = 'Απαιτείται ημερομηνία υπογραφής σύμβασης (ΚΗΜΔΗΣ)';
@@ -3492,11 +3548,20 @@ function ProjectForm({
           fd.contracts.forEach((contract, index) => {
             const hideDate = formKhmdhsHidesManualContractDate(fd, index);
             const hideAmount = formKhmdhsHidesManualContractAmount(fd, index);
+            if (contract.date && isPartialKhmdhsDateInput(contract.date)) {
+              newErrors[`contractDate${index}`] = 'Συμπληρώστε ολόκληρη την ημερομηνία';
+            }
+            if (contract.contractEndDate && isPartialKhmdhsDateInput(contract.contractEndDate)) {
+              newErrors[`contractEndDate${index}`] = 'Συμπληρώστε ολόκληρη την ημερομηνία λήξης';
+            }
             if (!hideDate && !contract.date) {
               newErrors[`contractDate${index}`] = 'Απαιτείται ημερομηνία';
             }
             if (!hideAmount && !contract.amount) {
               newErrors[`contractAmount${index}`] = 'Απαιτείται ποσό';
+            }
+            if (!hideAmount && contract.amount && !(parseGreekAmountString(contract.amount) > 0)) {
+              newErrors[`contractAmount${index}`] = 'Συμπληρώστε έγκυρο ποσό';
             }
             if (hideDate && !contract.date) {
               newErrors[`contractDate${index}`] = 'Απαιτείται ημερομηνία (ΚΗΜΔΗΣ)';
@@ -3521,6 +3586,14 @@ function ProjectForm({
 
     if (includePhaseB && !formKhmdhsHidesManualProcessStart(fd) && statusShowsAssignmentProcedure(fd.projectStatus) && !fd.contractProcessStartDate) {
       newErrors.contractProcessStartDate = 'Συμπληρώστε την ημερομηνία έναρξης διαδικασίας σύμβασης';
+    }
+    if (
+      includePhaseB
+      && !formKhmdhsHidesManualProcessStart(fd)
+      && fd.contractProcessStartDate
+      && isPartialKhmdhsDateInput(fd.contractProcessStartDate)
+    ) {
+      newErrors.contractProcessStartDate = 'Συμπληρώστε ολόκληρη την ημερομηνία έναρξης διαδικασίας';
     }
 
     setErrors(newErrors);
@@ -3592,6 +3665,10 @@ function ProjectForm({
           next.khmdhsContractFetchedAt = '';
           next.khmdhsContractAmendments = [];
           next.khmdhsContractChainHistory = [];
+          next.manualContractFileName = '';
+          next.manualContractFileGroupId = '';
+          next.manualContractFileGroupTitle = '';
+          next.manualContractFileSourcePath = '';
         } else if (value === 'Μια Σύμβαση') {
           const extraRows = (prev.contracts || []).slice(1).filter(
             (row) => row?.khmdhsAdam || row?.amount || row?.date || row?.apeAmount
@@ -3602,7 +3679,8 @@ function ProjectForm({
             );
             if (!ok) return prev;
           }
-          const migrated = migrateKhmdhsMultiToSingleForm(prev);
+          const withoutExtraFiles = removeManualContractFilesFromRows(prev, 1);
+          const migrated = migrateKhmdhsMultiToSingleForm(withoutExtraFiles);
           Object.assign(next, migrated);
           next.implementationForm = value;
         }
@@ -3715,15 +3793,20 @@ function ProjectForm({
         || sanitizeAdamInput(prev.khmdhsRequestAdam)
       );
       if (isTrackedKhmdhsScalarField(field) && hasKhmdhsContext) {
-        const edits = ensureKhmdhsUserEdits(prev);
-        const existing = edits.fieldOverrides[field];
-        next = recordKhmdhsFieldOverride(next, {
-          fieldKey: field,
-          label: KHMDHS_OVERRIDE_FIELD_LABELS[field],
-          newValue: value,
-          previousValue: prev[field],
-          khmdhsBaseline: existing?.khmdhsValue ?? prev[field],
-        });
+        const dateField = field === 'contractDate' || field === 'contractEndDate' || field === 'contractProcessStartDate';
+        if (!(dateField && isPartialKhmdhsDateInput(value))) {
+          const edits = ensureKhmdhsUserEdits(prev);
+          const existing = edits.fieldOverrides[field];
+          let baseline = existing?.khmdhsValue ?? prev[field];
+          if (dateField && !existing && isPartialKhmdhsDateInput(baseline)) baseline = '';
+          next = recordKhmdhsFieldOverride(next, {
+            fieldKey: field,
+            label: KHMDHS_OVERRIDE_FIELD_LABELS[field],
+            newValue: value,
+            previousValue: prev[field],
+            khmdhsBaseline: baseline,
+          });
+        }
       }
       return next;
     });
@@ -3924,6 +4007,7 @@ function ProjectForm({
       if (
         (field === 'date' || field === 'amount' || field === 'contractEndDate')
         && prev.contracts[index]?.khmdhsAdam
+        && !((field === 'date' || field === 'contractEndDate') && isPartialKhmdhsDateInput(value))
       ) {
         const fieldKey = contractRowFieldKey(index, field);
         const edits = ensureKhmdhsUserEdits(prev);
@@ -3931,13 +4015,17 @@ function ProjectForm({
         const inferredBaseline = field === 'amount'
           ? (prev.contracts[index]?.khmdhsInferredAmount || '')
           : '';
+        let baseline = existing?.khmdhsValue
+          ?? (inferredBaseline || prev.contracts[index][field]);
+        if ((field === 'date' || field === 'contractEndDate') && !existing && isPartialKhmdhsDateInput(baseline)) {
+          baseline = inferredBaseline || '';
+        }
         next = recordKhmdhsFieldOverride(next, {
           fieldKey,
           label: `${KHMDHS_CONTRACT_ROW_FIELD_LABELS[field]} (Σύμβαση ${index + 1})`,
           newValue: value,
           previousValue: prev.contracts[index][field],
-          khmdhsBaseline: existing?.khmdhsValue
-            ?? (inferredBaseline || prev.contracts[index][field]),
+          khmdhsBaseline: baseline,
         });
       }
       return next;
@@ -3958,10 +4046,13 @@ function ProjectForm({
 
   const removeContract = (index) => {
     cancelKhmdhsFetch();
-    setFormData((prev) => purgeKhmdhsDataAfterContractRemoval({
-      ...prev,
-      contracts: prev.contracts.filter((_, i) => i !== index),
-    }, index));
+    setFormData((prev) => {
+      const withoutFile = removeManualContractFileFromProject(prev, index);
+      return purgeKhmdhsDataAfterContractRemoval({
+        ...withoutFile,
+        contracts: withoutFile.contracts.filter((_, i) => i !== index),
+      }, index);
+    });
     setErrors((prev) => {
       const next = { ...prev };
       delete next[`khmdhsAdam${index}`];
@@ -3997,7 +4088,7 @@ function ProjectForm({
         ),
       };
 
-      if ((field === 'date' || field === 'amount') && contract.khmdhsDerived) {
+      if ((field === 'date' || field === 'amount') && contract.khmdhsDerived && !(field === 'date' && isPartialKhmdhsDateInput(value))) {
         const edits = ensureKhmdhsUserEdits(prev);
         const fieldKey = buildSupplementaryOverrideKey(field, contract);
         const existing = edits.fieldOverrides[fieldKey];
@@ -4069,6 +4160,42 @@ function ProjectForm({
     if (!ok) return;
     setFormData((prev) => removeNonRootChainHistoryEntry(prev, adam, located.contractIndex));
     showToast('Η πράξη αφαιρέθηκε από την αλυσίδα.', 'info');
+  };
+
+  const handlePickManualContractFile = async (contractIndex = null) => {
+    try {
+      const result = await safeFileDialog('open-file-dialog', { multiple: false });
+      if (result?.canceled || !result?.filePaths?.length) return;
+      const sourcePath = result.filePaths[0];
+      if (!sourcePath) return;
+      const fileName = sourcePath.split('\\').pop().split('/').pop();
+      const projectId = editingProject?.projectId || formData.projectId;
+      const subprojectId = editingProject?.subprojectId || formData.subprojectId;
+      let extraTakenNames = [];
+      if (projectId && subprojectId) {
+        const listed = await ipcRenderer.invoke('get-subproject-files', projectId, subprojectId);
+        const groupNames = (listed?.fileGroups || []).flatMap((group) => (
+          (group?.files || []).map((file) => (typeof file === 'string' ? file : (file?.name || file?.fileName || '')))
+        ));
+        extraTakenNames = [
+          ...(listed?.allFileNames || []),
+          ...(listed?.files || []),
+          ...groupNames,
+        ];
+      }
+      setFormData((prev) => applyManualContractFileToProject(prev, contractIndex, {
+        fileName,
+        sourcePath,
+        extraTakenNames,
+      }));
+    } catch (error) {
+      console.error('Error selecting manual contract file:', error);
+      showToast('Δεν ήταν δυνατή η φόρτωση του αρχείου σύμβασης.', 'error');
+    }
+  };
+
+  const handleRemoveManualContractFile = (contractIndex = null) => {
+    setFormData((prev) => removeManualContractFileFromProject(prev, contractIndex));
   };
 
   const handleFileSelect = async () => {
@@ -6173,7 +6300,9 @@ function ProjectForm({
 
     console.log('Validation passed, proceeding with save...');
 
-    const saveFormData = syncedForm;
+    const saveFormData = clearManualContractFileSourcePaths(
+      attachPendingManualContractFiles(syncedForm)
+    );
 
     if (
       includePhaseB
@@ -6270,6 +6399,17 @@ function ProjectForm({
       }
 
       if (editingProject) {
+        const previousFiles = listManualContractFileNames(editingProject);
+        const nextFiles = new Set(listManualContractFileNames(saveFormData));
+        const removedFiles = previousFiles.filter((name) => !nextFiles.has(name));
+        for (const fileName of removedFiles) {
+          await ipcRenderer.invoke(
+            'delete-file',
+            editingProject.projectId,
+            editingProject.subprojectId,
+            fileName
+          );
+        }
         const originalProjectTitle = editingProject.projectTitle;
         const newProjectTitle = formData.projectTitle;
         
@@ -6904,7 +7044,11 @@ function ProjectForm({
     formData.khmdhsDataQualityReview
   );
   const showManualSupplementaryToggle = !khmdhsChainHasAmendments && !chainShowsContractPanels;
-  const hideLegacyContractSection = showContractFields && chainShowsContractPanels;
+  const multiHasManualContractRow = isMultiContracts
+    && (formData.contracts || []).some((row) => retrievedChainMissingContract(formData, row));
+  const hideLegacyContractSection = showContractFields
+    && chainShowsContractPanels
+    && !multiHasManualContractRow;
   const showKhmdhsChainPanel = (
     statusShowsAssignmentProcedure(formData.projectStatus) || showContractFields
   );
@@ -7376,7 +7520,7 @@ function ProjectForm({
             >
               {!manualPhaseSavedOnce
                 ? <span style={{ fontSize: '0.7rem', opacity: 0.8 }}>🔒</span>
-                : <PhaseTabDot $color={khmdhsHasChainData ? '#4ade80' : 'rgba(255,255,255,0.45)'} />}
+                : <PhaseTabDot $color={(khmdhsHasChainData || projectHasKhmdhsFormResults(formData)) ? '#4ade80' : 'rgba(255,255,255,0.45)'} />}
               Β — ΚΗΜΔΗΣ
             </PhaseTab>
           </PhaseTabStrip>
@@ -8213,6 +8357,17 @@ function ProjectForm({
                 </FormGroup>
               )}
 
+              {!hideManualContractCore && retrievedChainMissingContract(formData) && (
+                <FormGroup fullWidth cols={3} style={{ marginBottom: '0.75rem' }}>
+                  <FieldHint style={{ fontWeight: 600 }}>
+                    Η ανάκτηση ολοκληρώθηκε, αλλά το ΚΗΜΔΗΣ δεν έχει δημοσιευμένη σύμβαση.
+                    Συμπληρώστε εδώ ημερομηνία υπογραφής και ποσό. Η ημερομηνία λήξης χρειάζεται για το ημερολόγιο, αν τη γνωρίζετε.
+                    Το ΑΠΕ συμπληρώνετε πάντα μόνοι σας.
+                    Αν έχετε το αρχείο της σύμβασης, μπορείτε να το φορτώσετε — θα μπει στα αρχεία του υποέργου.
+                  </FieldHint>
+                </FormGroup>
+              )}
+
               {hideManualContractCore && (
                 <FormGroup fullWidth cols={3} style={{ marginBottom: '0.75rem' }}>
                   <FieldHint style={{ fontWeight: 600 }}>
@@ -8268,6 +8423,7 @@ function ProjectForm({
                           value={formData.contractEndDate || ''}
                           locked={false}
                           onChange={(v) => handleInputChange('contractEndDate', v)}
+                          error={errors.contractEndDate}
                         />
                         <FieldHint style={{ marginTop: '0.35rem' }}>
                           Συμπληρώνετε όταν το ΚΗΜΔΗΣ δεν έχει ημερομηνία λήξης — χρειάζεται στο ημερολόγιο.
@@ -8283,6 +8439,13 @@ function ProjectForm({
                       {errors.apeAmount && <ErrorMessage>{errors.apeAmount}</ErrorMessage>}
                     </FormGroup>
                   </FormGrid>
+                  {!hideManualContractCore && retrievedChainMissingContract(formData) && (
+                    <ManualContractFileBlock
+                      fileName={formData.manualContractFileName}
+                      onPick={() => handlePickManualContractFile(null)}
+                      onRemove={() => handleRemoveManualContractFile(null)}
+                    />
+                  )}
                 </>
               ) : (
                 <ContractsListWrap>
@@ -8337,7 +8500,9 @@ function ProjectForm({
                         }}>
                           {khmdhsChainFetchTarget === index
                             ? '⏳ Ανάκτηση δεδομένων ΚΗΜΔΗΣ…'
-                            : '⏳ Αναμονή ανάκτησης — χρησιμοποιήστε το πεδίο ΑΔΑΜ παραπάνω.'}
+                            : retrievedChainMissingContract(formData, contract)
+                              ? 'Το ΚΗΜΔΗΣ δεν έχει αυτή τη σύμβαση. Συμπληρώστε ημερομηνία και ποσό.'
+                              : '⏳ Αναμονή ανάκτησης — χρησιμοποιήστε το πεδίο ΑΔΑΜ παραπάνω.'}
                         </div>
                       )}
                       <FormGrid cols={3}>
@@ -8381,6 +8546,7 @@ function ProjectForm({
                             value={contract.contractEndDate || ''}
                             onChange={(e) => updateContract(index, 'contractEndDate', e.target.value)}
                           />
+                          {errors[`contractEndDate${index}`] && <ErrorMessage>{errors[`contractEndDate${index}`]}</ErrorMessage>}
                         </FormGroup>
                         )}
                         <FormGroup>
@@ -8390,6 +8556,14 @@ function ProjectForm({
                           {errors[`apeAmount${index}`] && <ErrorMessage>{errors[`apeAmount${index}`]}</ErrorMessage>}
                         </FormGroup>
                       </FormGrid>
+                      {retrievedChainMissingContract(formData, contract) && (
+                        <ManualContractFileBlock
+                          fileName={contract.manualContractFileName}
+                          onPick={() => handlePickManualContractFile(index)}
+                          onRemove={() => handleRemoveManualContractFile(index)}
+                          testId={`btn-manual-contract-file-${index}`}
+                        />
+                      )}
                       <RemoveContractButton onClick={() => removeContract(index)} style={{ marginTop: '0.5rem' }}>Αφαίρεση Σύμβασης</RemoveContractButton>
                     </ContractPanel>
                   ))}

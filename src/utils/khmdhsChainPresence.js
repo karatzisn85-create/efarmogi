@@ -4,8 +4,9 @@
 
 import { projectHasKhmdhsFormResults } from '../components/KhmdhsFormStageResults';
 import { collectAllChainAdams } from './khmdhsChainFormAccess';
-import { parseKhmdhsAdamType } from './khmdhsAdamGuidance';
+import { khmdhsAdamLooksLikeContract, parseKhmdhsAdamType } from './khmdhsAdamGuidance';
 import { isMultipleContractsForm } from './khmdhsFields';
+import { isPartialKhmdhsDateInput } from './khmdhsFieldOverrides';
 
 function normalizeAdam(value) {
   return String(value || '').trim().toUpperCase().replace(/\*+$/, '').replace(/\s+/g, '');
@@ -37,13 +38,16 @@ export function formHasStoredKhmdhsChain(form) {
 
   if (collectAllChainAdams(form).length > 0) return true;
 
-  if (!isMultipleContractsForm(form?.implementationForm)) {
-    return !!(
-      normalizeAdam(form.khmdhsAdam)
-      || normalizeAdam(form.khmdhsRequestAdam)
-      || normalizeAdam(form.khmdhsNoticeAdam)
-    );
+  if (
+    normalizeAdam(form.khmdhsAdam)
+    || normalizeAdam(form.khmdhsRequestAdam)
+    || normalizeAdam(form.khmdhsNoticeAdam)
+    || normalizeAdam(form.khmdhsAwardAdam)
+  ) {
+    return true;
   }
+
+  if (!isMultipleContractsForm(form?.implementationForm)) return false;
 
   return (form.contracts || []).some((c) => normalizeAdam(c?.khmdhsAdam));
 }
@@ -81,4 +85,37 @@ export function shouldRouteAdamAsSupplementaryAdd(form, adam, { contractIndex = 
   }
 
   return false;
+}
+
+function hasText(value) {
+  return !!String(value || '').trim();
+}
+
+function hasCompleteDate(value) {
+  return hasText(value) && !isPartialKhmdhsDateInput(value);
+}
+
+/**
+ * Η ανάκτηση έχει γίνει, αλλά το ΚΗΜΔΗΣ δεν έδωσε σύμβαση.
+ * Τότε η ημερομηνία και το ποσό συμπληρώνονται χειροκίνητα και η αποθήκευση δεν ξαναζητά ανάκτηση.
+ */
+export function canSaveManualContractWithoutKhmdhsContract(form, contract = null) {
+  if (!formHasStoredKhmdhsChain(form)) return false;
+
+  if (contract) {
+    if (khmdhsAdamLooksLikeContract(contract.khmdhsAdam, contract.khmdhsContractSnapshot)) return false;
+    return hasCompleteDate(contract.date) && hasText(contract.amount);
+  }
+
+  if (khmdhsAdamLooksLikeContract(form?.khmdhsAdam, form?.khmdhsContractSnapshot)) return false;
+  return hasCompleteDate(form?.contractDate) && hasText(form?.contractAmount);
+}
+
+/** Η ανάκτηση έχει γίνει και δεν υπάρχει σύμβαση στο ΚΗΜΔΗΣ — τα πεδία μένουν χειροκίνητα. */
+export function retrievedChainMissingContract(form, contract = null) {
+  if (!formHasStoredKhmdhsChain(form)) return false;
+  if (contract) {
+    return !khmdhsAdamLooksLikeContract(contract.khmdhsAdam, contract.khmdhsContractSnapshot);
+  }
+  return !khmdhsAdamLooksLikeContract(form?.khmdhsAdam, form?.khmdhsContractSnapshot);
 }

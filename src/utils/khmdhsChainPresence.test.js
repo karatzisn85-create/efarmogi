@@ -5,6 +5,8 @@ import {
   formHasStoredKhmdhsChain,
   shouldRouteAdamAsSupplementaryAdd,
   getStoredChainSeedAdam,
+  canSaveManualContractWithoutKhmdhsContract,
+  retrievedChainMissingContract,
 } from './khmdhsChainPresence';
 import { assessSupplementaryCrossAct } from './khmdhsSupplementaryAssess';
 
@@ -54,6 +56,64 @@ describe('khmdhsChainPresence', () => {
     };
     expect(formHasStoredKhmdhsChain(partial)).toBe(true);
     expect(shouldRouteAdamAsSupplementaryAdd(partial, '24SYMV014193944')).toBe(false);
+  });
+
+  test('πολλές συμβάσεις χωρίς ΑΔΑΜ σύμβασης αναγνωρίζουν την ανακτημένη αλυσίδα', () => {
+    const multi = {
+      implementationForm: 'Πολλές Συμβάσεις',
+      khmdhsChainSeedAdam: '26REQ018986961',
+      khmdhsRequestAdam: '26REQ018986961',
+      khmdhsRequestSnapshot: { referenceNumber: '26REQ018986961' },
+      contracts: [{ date: '2026-08-10', amount: '36.828,00', khmdhsAdam: '', khmdhsContractSnapshot: null }],
+    };
+    expect(formHasStoredKhmdhsChain(multi)).toBe(true);
+    expect(canSaveManualContractWithoutKhmdhsContract(multi, multi.contracts[0])).toBe(true);
+  });
+
+  test('ΑΔΑΜ αιτήματος στη γραμμή δεν μετρά ως σύμβαση ΚΗΜΔΗΣ', () => {
+    const multi = {
+      implementationForm: 'Πολλές Συμβάσεις',
+      khmdhsChainSeedAdam: '26REQ018986961',
+      khmdhsRequestAdam: '26REQ018986961',
+      khmdhsRequestSnapshot: { referenceNumber: '26REQ018986961' },
+      contracts: [{
+        date: '2026-08-10',
+        amount: '36.828,00',
+        khmdhsAdam: '26REQ018986961',
+        khmdhsContractSnapshot: null,
+      }],
+    };
+    expect(retrievedChainMissingContract(multi, multi.contracts[0])).toBe(true);
+    expect(canSaveManualContractWithoutKhmdhsContract(multi, multi.contracts[0])).toBe(true);
+  });
+
+  test('ανάκτηση χωρίς σύμβαση επιτρέπει χειροκίνητη ημερομηνία και ποσό', () => {
+    const fetchedWithoutContract = {
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsChainSeedAdam: '26REQ018986961',
+      khmdhsRequestAdam: '26REQ018986961',
+      khmdhsRequestSnapshot: { referenceNumber: '26REQ018986961' },
+      khmdhsNoticeAdam: '26PROC019510492',
+      khmdhsNoticeSnapshot: { referenceNumber: '26PROC019510492' },
+      khmdhsAdam: '',
+      khmdhsContractSnapshot: null,
+      contractDate: '2026-08-10',
+      contractAmount: '36.828,00',
+    };
+    expect(retrievedChainMissingContract(fetchedWithoutContract)).toBe(true);
+    expect(canSaveManualContractWithoutKhmdhsContract(fetchedWithoutContract)).toBe(true);
+    expect(canSaveManualContractWithoutKhmdhsContract({
+      ...fetchedWithoutContract,
+      contractDate: '',
+    })).toBe(false);
+    expect(canSaveManualContractWithoutKhmdhsContract({
+      ...fetchedWithoutContract,
+      khmdhsChainSeedAdam: '',
+      khmdhsRequestAdam: '',
+      khmdhsRequestSnapshot: null,
+      khmdhsNoticeAdam: '',
+      khmdhsNoticeSnapshot: null,
+    })).toBe(false);
   });
 
   test('partial chain with only request: SYMV is NOT supplementary', () => {

@@ -5,7 +5,37 @@ import {
   recordKhmdhsFieldOverride,
   updateKhmdhsFieldOverrideComment,
   applyUserEditsAfterKhmdhsFetch,
+  formatKhmdhsOverrideDisplay,
+  isPartialKhmdhsDateInput,
 } from './khmdhsFieldOverrides';
+
+describe('χειροκίνητες ημερομηνίες', () => {
+  test('η πληκτρολόγηση του έτους δεν αφήνει πολλές γραμμές ιστορικού', () => {
+    let form = { contractEndDate: '' };
+    ['0002-02-10', '0020-02-10', '0202-02-10', '2027-02-10'].forEach((value) => {
+      form = recordKhmdhsFieldOverride(form, {
+        fieldKey: 'contractEndDate',
+        label: 'Ημερομηνία λήξης σύμβασης',
+        newValue: value,
+        previousValue: form.contractEndDate,
+        khmdhsBaseline: '',
+      });
+      form = { ...form, contractEndDate: value };
+    });
+    expect(form.khmdhsUserEdits.journal).toHaveLength(1);
+    expect(form.khmdhsUserEdits.journal[0].from).toBe('');
+    expect(form.khmdhsUserEdits.journal[0].to).toBe('2027-02-10');
+    expect(form.khmdhsUserEdits.fieldOverrides.contractEndDate.value).toBe('2027-02-10');
+    expect(form.khmdhsUserEdits.fieldOverrides.contractEndDate.khmdhsValue).toBe('');
+  });
+
+  test('δείχνει την ημερομηνία όπως τη γράφει ο υπάλληλος', () => {
+    expect(isPartialKhmdhsDateInput('0202-02-10')).toBe(true);
+    expect(isPartialKhmdhsDateInput('2027-02-10')).toBe(false);
+    expect(formatKhmdhsOverrideDisplay('2027-02-10', 'contractEndDate')).toBe('10/02/2027');
+    expect(formatKhmdhsOverrideDisplay('', 'contractEndDate')).toBe('—');
+  });
+});
 
 describe('updateKhmdhsFieldOverrideComment', () => {
   const fieldKey = 'contractAmount';
