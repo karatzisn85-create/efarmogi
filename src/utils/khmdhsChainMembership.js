@@ -111,12 +111,15 @@ function collectParallelContractSet(project, chainRes = null) {
  * Υπάρχει άλλη πραγματική σύμβαση στο γράφημα ΚΗΜΔΗΣ που δεν ανήκει σε αυτή την κάρτα;
  * (άλλο τμήμα / άλλη ένταξη — όχι ακυρωμένη, όχι απόφαση/διακήρυξη με τύπο SYMV)
  */
-export function graphHasOtherLotContract(project, chainRes = null) {
+export function graphHasOtherLotContract(project, chainRes = null, { ignoreSkipped = false } = {}) {
   const kept = collectKeptSymvAdams(project);
   const cancelled = cancelledAdamSet(project, chainRes);
   const parallel = collectParallelContractSet(project, chainRes);
   for (const adam of collectGraphContractAdams(project, chainRes)) {
     if (cancelled.has(adam) || kept.has(adam)) continue;
+    // Στο φίλτρο ενταλμάτων, σύμβαση που ο υπάλληλος έβαλε «Δεν καταχωρείται»
+    // δεν μετρά ως άλλο τμήμα. Ο χαρακτηρισμός νέων κρίκων εξακολουθεί να ρωτά.
+    if (ignoreSkipped && isAdamSkippedInChainPlan(project, adam)) continue;
     const snap = snapshotForGraphSymv(project, chainRes, adam);
     if (snap) {
       if (!isSubstantiveContractSymvSnapshot(snap)) continue;

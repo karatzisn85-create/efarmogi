@@ -350,7 +350,7 @@ export function filterUnrelatedPayments(payments, project) {
     if (!payContract && payReq && knownReqs.size > 0 && !knownReqs.has(payReq)) return false;
     // Άλλες πραγματικές συμβάσεις της ίδιας πράξης εκτός κάρτας: ένταλμα χωρίς SYMV δεν δένεται με ασφάλεια.
     if (!payContract && knownContracts.size > 0 && (
-      hasOffCardSiblingContracts || graphHasOtherLotContract(project)
+      hasOffCardSiblingContracts || graphHasOtherLotContract(project, null, { ignoreSkipped: true })
     )) {
       return !!(payAdam && paymentAdamBelongsToThisCard(project, payAdam, snap));
     }

@@ -146,4 +146,58 @@ describe('filterUnrelatedPayments', () => {
     ], project).map((p) => p.adam);
     expect(kept).toEqual(['24PAY10']);
   });
+
+  test('αποκλεισμένη σύμβαση με αποθηκευμένα στοιχεία δεν κόβει ένταλμα χωρίς κωδικό σύμβασης', () => {
+    const project = {
+      khmdhsAdam: '25SYMV016948065',
+      khmdhsContractSnapshot: { referenceNumber: '25SYMV016948065' },
+      khmdhsRequestAdam: '25REQ016832258',
+      khmdhsAdamChainMeta: {
+        linkedAdams: { contracts: ['25SYMV016948065', '24SYMV099999999'] },
+        contractSnapshotsByAdam: {
+          '25SYMV016948065': { referenceNumber: '25SYMV016948065', title: 'Κύρια σύμβαση' },
+          '24SYMV099999999': { referenceNumber: '24SYMV099999999', title: 'Σύμβαση που αποκλείστηκε' },
+        },
+      },
+      khmdhsSymvChainPlan: {
+        items: [
+          { adam: '25SYMV016948065', role: 'main' },
+          { adam: '24SYMV099999999', role: 'skip' },
+        ],
+      },
+    };
+    const kept = filterUnrelatedPayments([
+      {
+        adam: '24PAY10',
+        snapshot: { referenceNumber: '24PAY10', organization: 'ΔΗΜΟΣ' },
+        userDocumentRole: 'payment_order',
+      },
+    ], project).map((p) => p.adam);
+    expect(kept).toEqual(['24PAY10']);
+  });
+
+  test('ένταλμα που δείχνει την αποκλεισμένη σύμβαση κόβεται ακόμα κι αν υπάρχουν στοιχεία της', () => {
+    const project = {
+      khmdhsAdam: '25SYMV016948065',
+      khmdhsContractSnapshot: { referenceNumber: '25SYMV016948065' },
+      khmdhsAdamChainMeta: {
+        linkedAdams: { contracts: ['25SYMV016948065', '24SYMV099999999'] },
+        contractSnapshotsByAdam: {
+          '25SYMV016948065': { referenceNumber: '25SYMV016948065', title: 'Κύρια σύμβαση' },
+          '24SYMV099999999': { referenceNumber: '24SYMV099999999', title: 'Σύμβαση που αποκλείστηκε' },
+        },
+      },
+      khmdhsSymvChainPlan: {
+        items: [
+          { adam: '25SYMV016948065', role: 'main' },
+          { adam: '24SYMV099999999', role: 'skip' },
+        ],
+      },
+    };
+    const kept = filterUnrelatedPayments([
+      { adam: '24PAY10', snapshot: { referenceNumber: '24PAY10', contractRefNo: '25SYMV016948065' } },
+      { adam: '24PAYX', snapshot: { referenceNumber: '24PAYX', contractRefNo: '24SYMV099999999' } },
+    ], project).map((p) => p.adam);
+    expect(kept).toEqual(['24PAY10']);
+  });
 });
