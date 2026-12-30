@@ -287,7 +287,7 @@ import {
   removeManualContractFileFromProject,
   removeManualContractFilesFromRows,
 } from '../utils/khmdhsManualContract';
-import { assessSupplementaryCrossAct } from '../utils/khmdhsSupplementaryAssess';
+import { assessSupplementaryCrossAct, isOrphanSupplementaryAddCandidate } from '../utils/khmdhsSupplementaryAssess';
 import {
   buildFullKhmdhsPhaseBResetFields,
   buildKhmdhsChainResetPayload,
@@ -5292,6 +5292,15 @@ function ProjectForm({
       try {
         const preview = await ipcRenderer.invoke('khmdhs-fetch-contract-by-adam', { adam: seed });
         if (preview?.success && preview.snapshot) {
+          // Ανεξάρτητη σύμβαση άλλης ανάθεσης δεν είναι συμπληρωματική —
+          // κανονική ανάκτηση αλυσίδας, με συρραφή και έλεγχο διπλοτύπου.
+          if (!isOrphanSupplementaryAddCandidate(preview.snapshot)) {
+            return runKhmdhsChainFetch({
+              adam: seed,
+              contractIndex: contractIndex ?? null,
+              forceChainFetch: true,
+            });
+          }
           const assess = assessSupplementaryCrossAct(
             preview.snapshot,
             formDataRef.current,
@@ -5305,9 +5314,19 @@ function ProjectForm({
             });
             return;
           }
+        } else {
+          return runKhmdhsChainFetch({
+            adam: seed,
+            contractIndex: contractIndex ?? null,
+            forceChainFetch: true,
+          });
         }
       } catch {
-        // Συνεχίζουμε — ο κύριος handler θα επιστρέψει σφάλμα αν χρειαστεί
+        return runKhmdhsChainFetch({
+          adam: seed,
+          contractIndex: contractIndex ?? null,
+          forceChainFetch: true,
+        });
       }
     }
 
@@ -5318,6 +5337,7 @@ function ProjectForm({
     khmdhsChainFetchGenRef.current[suppGenKey] = (khmdhsChainFetchGenRef.current[suppGenKey] || 0) + 1;
     const gen = khmdhsChainFetchGenRef.current[suppGenKey];
     setKhmdhsChainFetchTarget(multi && contractIndex != null ? contractIndex : 'supplementary');
+    let fallbackToChain = false;
     try {
       const liveForm = formDataRef.current;
       const existingChainAdams = collectExistingKhmdhsChainAdams(
@@ -5336,7 +5356,29 @@ function ProjectForm({
       const res = await Promise.race([fetchPromise, timeoutPromise]);
       if (gen !== khmdhsChainFetchGenRef.current[suppGenKey]) return;
 
-      if (res?.success) {
+      if (!res?.success && res?.fallbackToChain) {
+        fallbackToChain = true;
+      } else if (res?.success) {
+        const duplicateConflicts = checkKhmdhsDuplicateConflicts(
+          formDataRef.current,
+          allProjects,
+          { contract: { adam: seed } }
+        ).filter((conflict) => conflict.adam === seed);
+        if (duplicateConflicts.length) {
+          setDuplicateAnchorModal({
+            conflict: duplicateConflicts[0],
+            onConfirm: () => {
+              setDuplicateAnchorModal(null);
+              setFormData((prev) => acknowledgeKhmdhsDuplicateConflict(prev, duplicateConflicts[0]));
+              runKhmdhsSupplementaryFetch({
+                adam: seed,
+                contractIndex: contractIndex ?? null,
+                skipCrossActConfirm: true,
+              });
+            },
+          });
+          return;
+        }
         let protectedFieldCount = 0;
         let appliedForm = null;
         setFormData((prev) => {
@@ -5388,9 +5430,16 @@ function ProjectForm({
         showToast(e?.message || 'Σφάλμα ανάκτησης συμπληρωματικής από ΚΗΜΔΗΣ.', 'error');
       }
     } finally {
-      if (gen === khmdhsChainFetchGenRef.current[suppGenKey]) {
+      if (!fallbackToChain && gen === khmdhsChainFetchGenRef.current[suppGenKey]) {
         setKhmdhsChainFetchTarget(null);
       }
+    }
+    if (fallbackToChain) {
+      return runKhmdhsChainFetch({
+        adam: seed,
+        contractIndex: contractIndex ?? null,
+        forceChainFetch: true,
+      });
     }
   };
 
@@ -6042,7 +6091,7 @@ function ProjectForm({
             <DropdownHint>
               {hasChain
                 ? (formData.khmdhsAdam || formData.khmdhsContractSnapshot
-                  ? 'Για δεύτερο πρωτογενές του ίδιου υποέργου (π.χ. άγονο τμήμα που ξαναβγήκε) δώστε τον ΑΔΑΜ του άλλου αιτήματος (REQ) — θα σας ρωτήσει αν θα κρατηθούν τα υπάρχοντα. Νέο SYMV με υπάρχουσα κύρια σύμβαση προστίθεται ως συμπληρωματική, όχι ως νέα παράλληλη.'
+                  ? 'Για δεύτερο πρωτογενές του ίδιου υποέργου (π.χ. άγονο τμήμα που ξαναβγήκε) δώστε τον ΑΔΑΜ του άλλου αιτήματος (REQ) — θα σας ρωτήσει αν θα κρατηθούν τα υπάρχοντα. Συμπληρωματική της ίδιας σύμβασης προστίθεται στην αλυσίδα. Αν ο κωδικός ανήκει σε άλλη σύμβαση, θα σας ρωτήσει αν θα κρατηθούν τα υπάρχοντα στοιχεία.'
                   : 'Δώστε νέο ΑΔΑΜ (π.χ. της σύμβασης ή άλλου πρωτογενούς) για να συμπληρωθεί η αλυσίδα. Η εφαρμογή θα σας ρωτήσει αν θέλετε να διατηρηθούν τα υπάρχοντα στοιχεία.')
                 : (isMulti
                   ? 'Δώστε οποιονδήποτε ΑΔΑΜ (REQ, PROC, AWRD ή SYMV) — η εφαρμογή εντοπίζει αυτόματα όλες τις συμβάσεις της πράξης.'

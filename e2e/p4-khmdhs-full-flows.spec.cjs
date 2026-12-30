@@ -159,6 +159,7 @@ test('P4-66 ίδια σύμβαση σε δεύτερο υποέργο — συ�
     projectId: 'proj-road',
     persistPath: 'khmdhsAdam',
     persistEquals: REAL.advisorContract,
+    allowDuplicate: true,
   });
   const panel = window.getByTestId('read-panel');
   await expect(panel.getByText(REAL.advisorContract).first()).toBeVisible();

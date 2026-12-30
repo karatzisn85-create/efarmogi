@@ -4,6 +4,7 @@
 import {
   branchPickerAllowsAllBranches,
   buildBranchCandidatesFromChainRes,
+  checkKhmdhsDuplicateConflicts,
   inferActRootReqAdam,
   needsBranchPicker,
 } from './khmdhsBranchAnchor';
@@ -61,5 +62,22 @@ describe('khmdhsBranchAnchor — branch picker', () => {
     const adams = candidates.map((c) => c.adam);
     expect(adams).toContain('22SYMV011799800');
     expect(adams.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('khmdhsBranchAnchor — duplicate SYMV', () => {
+  test('νέα σύμβαση από ΚΗΜΔΗΣ ελέγχεται ακόμη κι αν η κάρτα έχει άλλη', () => {
+    const conflicts = checkKhmdhsDuplicateConflicts(
+      {
+        subprojectId: 'sub-lights',
+        khmdhsAdam: '24SYMV000000001',
+      },
+      [
+        { subprojectId: 'sub-lights', khmdhsAdam: '24SYMV000000001', subprojectTitle: 'Φωτισμός' },
+        { subprojectId: 'sub-legacy', khmdhsAdam: '25SYMV017808386', subprojectTitle: 'Πλατεία' },
+      ],
+      { contract: { adam: '25SYMV017808386' } }
+    );
+    expect(conflicts.some((c) => c.adam === '25SYMV017808386')).toBe(true);
   });
 });

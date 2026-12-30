@@ -211,7 +211,7 @@ export function buildKhmdhsContractChainHistoryGroup(chainHistory) {
     || list.some((h) => !h.isRoot)
     || list.some((h) => {
       const k = String(h.effectiveKind || h.kind || '').toLowerCase();
-      return k === 'other' || k === 'extension' || k === 'modification';
+      return k === 'other' || k === 'programmatic' || k === 'extension' || k === 'modification';
     });
   if (!hasTimeline) return null;
 

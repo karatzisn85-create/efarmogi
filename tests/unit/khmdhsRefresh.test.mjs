@@ -64,6 +64,10 @@ test('ανανέωση κάρτας: όχι χρήστης· όχι ολοκλη
   assert.equal(kh.canUserRefreshKhmdhs({ role: 'USER' }, bridge), false);
   assert.equal(kh.canUserRefreshKhmdhs({ role: 'ADMIN' }, bridge), true);
   assert.equal(kh.canUserRefreshKhmdhs({ role: 'ADMIN' }, paid), false);
+  assert.equal(kh.canUserRefreshKhmdhs({ role: 'ADMIN' }, {
+    ...tank,
+    projectStatus: 'ΑΠΕΝΤΑΓΜΕΝΟ',
+  }), false);
   assert.equal(kh.canUserRefreshKhmdhs({ role: 'ENGINEER' }, bridge, { visibleToEngineer: true }), true);
   assert.equal(kh.canUserRefreshKhmdhs({ role: 'ENGINEER' }, tank, { visibleToEngineer: false }), false);
   assert.equal(kh.showCardRefreshButton(true, true), true);
@@ -86,6 +90,12 @@ test('μαζική: ολοκληρωμένο / χωρίς ΑΔΑΜ / κλειδ�
   assert.equal(reasons['sub-lights'], 'Χωρίς ΑΔΑΜ');
   assert.equal(reasons['sub-paid'], 'Ολοκληρωμένο');
   assert.equal(reasons['sub-legacy'], 'Κλειδωμένο');
+  const abandoned = kh.classifyForBatchRefresh({
+    ...tank,
+    projectStatus: 'ΑΠΕΝΤΑΓΜΕΝΟ',
+  }, { now });
+  assert.equal(abandoned.kind, 'skipped');
+  assert.equal(abandoned.reason, 'Απενταγμένο');
   assert.equal(skipped.some((s) => s.id === 'sub-ghost'), false);
 });
 
@@ -162,6 +172,13 @@ test('έναρξη ανανέωσης: κλείδωμα, χωρίς ΑΔΑΜ, ο
     project: paid,
     seedAdam: '24SYMV000000099',
   }).ok, false);
+  assert.equal(kh.evaluateSingleRefreshStart({
+    username: 'admin',
+    actor: admin,
+    subprojectId: 'sub-tank',
+    project: { ...tank, projectStatus: 'ΑΠΕΝΤΑΓΜΕΝΟ' },
+    seedAdam: '24SYMV000000002',
+  }).error.includes('απενταγμένο'), true);
   assert.equal(kh.evaluateSingleRefreshStart({
     username: 'admin',
     actor: admin,

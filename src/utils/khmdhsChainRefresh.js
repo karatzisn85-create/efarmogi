@@ -1,7 +1,7 @@
 /**
  * Ανανέωση αλυσίδας ΚΗΜΔΗΣ — seed ΑΔΑΜ, παλαιότητα, σύνοψη αλλαγών, δικαιώματα.
  */
-import { isKhmdhsChainClosedSubproject } from '../data/formOptions';
+import { isKhmdhsRefreshInactiveSubproject } from '../data/formOptions';
 import khmdhsRefresh from '../../app/core/khmdhsRefresh';
 import { parseKhmdhsAdamType } from './khmdhsAdamGuidance';
 import { projectVisibleToAssignedEngineer } from './supervisorChargeDisplay';
@@ -209,7 +209,7 @@ export function collectKhmdhsFetchedAtTimestamps(project) {
  * @returns {{ level: 'none'|'yellow'|'red', days: number|null, lastFetchedAt: string|null, label: string }}
  */
 export function getKhmdhsChainFreshness(project) {
-  if (isKhmdhsChainClosedSubproject(project)) {
+  if (isKhmdhsRefreshInactiveSubproject(project)) {
     return { level: 'none', days: null, lastFetchedAt: null, label: '' };
   }
   if (!projectHasAnyKhmdhsLifecycleData(project)) {

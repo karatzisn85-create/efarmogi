@@ -30,6 +30,17 @@ export function getPrimaryContractAdam(form, contractIndex = null) {
   return normalizeAdam(form.khmdhsAdam);
 }
 
+const RE_SUPPLEMENTARY_TITLE = /συμπληρωματικ|τροποποι|προσθετικ\s+συμβ|αναθεώρησ\s+τιμ/i;
+
+/** Ίδιος κανόνας με public/khmdhsParallelContracts.js — ο renderer δεν φορτώνει το main module.
+ * Συμπληρωματική μόνο αν ο τίτλος ή το σήμα τροποποίησης το δείχνουν.
+ * Η έλλειψη ανάθεσης από μόνη της δεν αρκεί: υπάρχουν και ανεξάρτητες συμβάσεις χωρίς ανάθεση. */
+export function isOrphanSupplementaryAddCandidate(record) {
+  if (!record || typeof record !== 'object') return false;
+  const title = String(record.title || '');
+  return RE_SUPPLEMENTARY_TITLE.test(title) || !!record._khmdhsModified;
+}
+
 export function assessSupplementaryCrossAct(supplementarySnapshot, form, contractIndex = null) {
   const suppAuction = normalizeAuctionRef(supplementarySnapshot?.auctionRefNo);
   const primaryAuction = getPrimaryContractAuctionRef(form, contractIndex);

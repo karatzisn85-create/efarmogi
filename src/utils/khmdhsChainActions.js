@@ -10,6 +10,7 @@
  *                            γραμμή εμφάνισης στην αλυσίδα (κρίκος «Παράταση»)
  *  - modification (τροπ/ση) → νέα συμπληρωματική γραμμή· ποσό = διαφορά ή νέα συνολική αξία
  *  - ape (ΑΠΕ)              → καμία επίπτωση στην αλυσίδα· καταχώριση στο παράθυρο ΑΠΕ
+ *  - programmatic           → προγραμματική σύμβαση· μένει στην αλυσίδα χωρίς ποσό έργου
  *  - other / uncertain      → καμία αυτόματη επίπτωση
  */
 
@@ -24,6 +25,7 @@ export const CHAIN_KIND = {
   EXTENSION: 'extension',
   REPUBLICATION: 'republication',
   APE: 'ape',
+  PROGRAMMATIC: 'programmatic',
   OTHER: 'other',
   UNCERTAIN: 'uncertain',
 };
@@ -34,6 +36,7 @@ export const CHAIN_KIND_LABEL = {
   extension: 'Παράταση',
   republication: 'Ορθή επανάληψη',
   ape: 'ΑΠΕ',
+  programmatic: 'Προγραμματική σύμβαση',
   other: 'Άλλο',
   uncertain: 'Χρειάζεται έλεγχος',
 };
@@ -327,6 +330,8 @@ export function describeChainKindAction(kind) {
       return 'Αντικαθιστά στην κάρτα το ποσό ή τις ημερομηνίες της προηγούμενης πράξης — δεν προστίθεται ως νέα σύμβαση.';
     case CHAIN_KIND.APE:
       return 'Καταγράφεται ως ΑΠΕ — ανοίγει η καταχώριση με τον ΑΔΑΜ. Δεν προστίθεται συμπληρωματική γραμμή.';
+    case CHAIN_KIND.PROGRAMMATIC:
+      return 'Καταγράφεται ως προγραμματική σύμβαση — μένει στην αλυσίδα, χωρίς ποσό σύμβασης έργου.';
     case CHAIN_KIND.OTHER:
       return 'Καταγράφεται ως σχετική πράξη — χωρίς αυτόματη επίπτωση.';
     default:

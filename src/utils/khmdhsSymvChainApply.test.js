@@ -83,6 +83,93 @@ describe('mergeSymvChainPlanIntoDataQualityReview', () => {
     const form = { khmdhsSymvPlanAppliedAt: '2025-06-01T10:00:00.000Z' };
     expect(shouldMergeSymvPlanIntoDataQualityReview(review, plan, form)).toBe(false);
   });
+
+  test('ενδιάμεσος κρίκος δεν αφήνει εκκρεμές ποσό δεύτερης σύμβασης', () => {
+    const review = {
+      items: [
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 0,
+          contractAdam: '25SYMV016451552',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '3.676.368,60 €',
+          label: 'Ποσό σύμβασης 1 (με ΦΠΑ)',
+        },
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 1,
+          contractAdam: '24SYMV014243127',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '169.275,65 €',
+          label: 'Ποσό σύμβασης 2 (με ΦΠΑ)',
+        },
+      ],
+      resolutions: {},
+      acknowledgedFieldIds: [],
+    };
+    const plan = {
+      items: [
+        { adam: '24SYMV014243127', role: SYMV_CHAIN_ROLE.INTERMEDIATE, label: 'ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ' },
+        { adam: '25SYMV016451552', role: SYMV_CHAIN_ROLE.PARALLEL, amount: '3.676.368,60' },
+      ],
+    };
+    const form = {
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '25SYMV016451552',
+      contractAmount: '3.676.368,60',
+      contracts: [],
+      khmdhsSymvChainPlan: plan,
+    };
+
+    const merged = mergeSymvChainPlanIntoDataQualityReview(review, plan, form);
+    expect(merged.resolutions['contractAmount::1']?.value).toBe('—');
+    expect(getUnresolvedReviewItems(merged, { ...form, khmdhsDataQualityReview: merged })
+      .filter((item) => item.fieldId === 'contractAmount' && item.contractIndex === 1)).toHaveLength(0);
+  });
+
+  test('προγραμματική σύμβαση δεν αφήνει εκκρεμές ποσό δεύτερης σύμβασης', () => {
+    const review = {
+      items: [
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 0,
+          contractAdam: '25SYMV016451552',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '3.676.368,60 €',
+          label: 'Ποσό σύμβασης 1 (με ΦΠΑ)',
+        },
+        {
+          fieldId: 'contractAmount',
+          contractIndex: 1,
+          contractAdam: '24SYMV014243127',
+          status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+          displayValue: '169.275,65 €',
+          label: 'Ποσό σύμβασης 2 (με ΦΠΑ)',
+        },
+      ],
+      resolutions: {},
+      acknowledgedFieldIds: [],
+    };
+    const plan = {
+      items: [
+        { adam: '24SYMV014243127', role: SYMV_CHAIN_ROLE.PROGRAMMATIC, date: '2023-11-30' },
+        { adam: '25SYMV016451552', role: SYMV_CHAIN_ROLE.PARALLEL, amount: '3.676.368,60' },
+      ],
+    };
+    const form = {
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '25SYMV016451552',
+      contractAmount: '3.676.368,60',
+      contracts: [],
+      khmdhsSymvChainPlan: plan,
+    };
+
+    const merged = mergeSymvChainPlanIntoDataQualityReview(review, plan, form);
+    expect(merged.resolutions['contractAmount::1']?.value).toBe('—');
+    expect(merged.resolutions['chainKindReview::24SYMV014243127']?.value).toBe('programmatic');
+    expect(getUnresolvedReviewItems(merged, { ...form, khmdhsDataQualityReview: merged })
+      .filter((item) => item.fieldId === 'contractAmount' && item.contractIndex === 1)).toHaveLength(0);
+  });
 });
 
 describe('applySymvChainPlanToForm stitch', () => {

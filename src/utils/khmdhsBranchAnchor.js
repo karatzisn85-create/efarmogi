@@ -394,25 +394,30 @@ export function checkKhmdhsDuplicateConflicts(formData, allProjects, chainRes = 
     (formData?.khmdhsAcknowledgedDuplicateAdams || []).map(normalizeKhmdhsAdam)
   );
   const conflicts = [];
-  const symvAdam = normalizeKhmdhsAdam(
-    formData?.khmdhsAdam
-    || chainRes?.contract?.adam
-    || (formData?.khmdhsBranchAnchorType === 'SYMV' ? formData?.khmdhsBranchAnchorAdam : '')
-  );
-  if (symvAdam && !acknowledged.has(symvAdam)) {
+  const symvCandidates = [];
+  const pushSymv = (value) => {
+    const adam = normalizeKhmdhsAdam(value);
+    if (adam && !symvCandidates.includes(adam)) symvCandidates.push(adam);
+  };
+  // Ελέγχουμε και την υπάρχουσα σύμβαση της κάρτας και αυτή που μόλις ήρθε από ΚΗΜΔΗΣ.
+  // Αλλιώς νέα ανάκτηση πάνω σε κάρτα με άλλη σύμβαση δεν βλέπει διπλότυπο της νέας.
+  pushSymv(chainRes?.contract?.adam);
+  pushSymv(formData?.khmdhsAdam);
+  pushSymv(formData?.khmdhsBranchAnchorType === 'SYMV' ? formData?.khmdhsBranchAnchorAdam : '');
+  symvCandidates.forEach((symvAdam) => {
+    if (acknowledged.has(symvAdam)) return;
     const dupSymv = findSubprojectsSharingSymv(allProjects, symvAdam, excludeId);
-    if (dupSymv.length) {
-      conflicts.push({
-        kind: 'symv',
-        adam: symvAdam,
-        projects: dupSymv,
-        message: `Η σύμβαση ${symvAdam} χρησιμοποιείται ήδη στο υποέργο «${dupSymv[0].subprojectTitle}».`,
-      });
-    }
-  }
+    if (!dupSymv.length) return;
+    conflicts.push({
+      kind: 'symv',
+      adam: symvAdam,
+      projects: dupSymv,
+      message: `Η σύμβαση ${symvAdam} χρησιμοποιείται ήδη στο υποέργο «${dupSymv[0].subprojectTitle}».`,
+    });
+  });
 
   const anchor = getSubprojectBranchAnchor(formData);
-  if (anchor.adam && anchor.type === 'SYMV' && anchor.adam !== symvAdam && !acknowledged.has(anchor.adam)) {
+  if (anchor.adam && anchor.type === 'SYMV' && !symvCandidates.includes(anchor.adam) && !acknowledged.has(anchor.adam)) {
     const dupAnchor = findSubprojectsSharingBranchAnchor(allProjects, anchor.adam, excludeId);
     if (dupAnchor.length) {
       conflicts.push({

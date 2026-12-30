@@ -366,11 +366,22 @@ function persistMatches(saved, persistPath, persistEquals) {
   return persistPath ? !!value : true;
 }
 
-async function saveKhmdhsAndClose(window, { testDir, projectId, subId, persistPath, persistEquals }) {
-  await completeKhmdhsAfterFetch(window);
+async function saveKhmdhsAndClose(window, { testDir, projectId, subId, persistPath, persistEquals, allowDuplicate = false }) {
+  await completeKhmdhsAfterFetch(window, { allowDuplicate });
   await openReviewFromBanner(window);
   await completeDocumentRegistry(window);
   await window.getByTestId('btn-save').click();
+  const duplicateHeading = window.getByRole('heading', { name: 'Ίδια σύνδεση ΚΗΜΔΗΣ σε άλλο υποέργο' });
+  try {
+    await duplicateHeading.waitFor({ timeout: 2500 });
+    if (allowDuplicate) {
+      await window.getByRole('button', { name: /Συνέχεια ούτως ή άλλως/ }).click();
+    } else {
+      await window.getByRole('button', { name: 'Ακύρωση' }).last().click();
+    }
+  } catch {
+    /* χωρίς προειδοποίηση διπλοτύπου */
+  }
   const keep = window.getByRole('button', { name: 'Κράτηση δεδομένων' });
   try {
     await keep.waitFor({ timeout: 2000 });
@@ -391,6 +402,9 @@ async function saveKhmdhsAndClose(window, { testDir, projectId, subId, persistPa
   while (Date.now() < deadline) {
     saved = readPersisted(testDir, projectId, subId);
     if (persistMatches(saved, persistPath, persistEquals)) break;
+    if (allowDuplicate && await window.getByRole('heading', { name: 'Ίδια σύνδεση ΚΗΜΔΗΣ σε άλλο υποέργο' }).count()) {
+      await window.getByRole('button', { name: /Συνέχεια ούτως ή άλλως/ }).click();
+    }
     if (await reviewIsOpen(window)) {
       await completeDataReview(window);
       if (await window.getByTestId('btn-save').count()) {

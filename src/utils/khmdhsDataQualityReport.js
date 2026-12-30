@@ -24,6 +24,7 @@ import {
 } from './khmdhsPaymentDocumentRoles';
 import { rebuildPaymentsReconciliationItem } from './khmdhsPaymentsReconciliationItem';
 import { computePaymentsReconciliationFromForm } from './khmdhsPaymentReconciliation';
+import { isProgrammaticContractTitle } from './khmdhsSubstantiveContractSymv';
 
 export const KHMDHS_REVIEW_STATUS = {
   COMPLETE: 'complete',
@@ -83,12 +84,26 @@ function contractRowIndexForReviewItem(formData, item) {
   return null;
 }
 
+function reviewItemContractAdam(item) {
+  return normalizeAdamForLookup(item?.contractAdam || '');
+}
+
+/** Σε «Μια Σύμβαση» το κοινό πεδίο ανήκει μόνο στη σύμβαση της κάρτας. */
+function singleContractScalarMatchesItem(formData, item) {
+  const itemAdam = reviewItemContractAdam(item);
+  if (!itemAdam) return true;
+  const cardAdam = normalizeAdamForLookup(formData?.khmdhsAdam || '');
+  if (!cardAdam) return true;
+  return itemAdam === cardAdam;
+}
+
 function readContractReviewField(formData, item, rowField, scalarField) {
   const rowIndex = contractRowIndexForReviewItem(formData, item);
   if (rowIndex != null) {
     return String(formData.contracts[rowIndex]?.[rowField] || '').trim();
   }
   if (isMultipleContractsForm(formData?.implementationForm)) return '';
+  if (!singleContractScalarMatchesItem(formData, item)) return '';
   return String(formData?.[scalarField] || '').trim();
 }
 
@@ -100,6 +115,7 @@ function patchContractReviewField(formData, item, rowField, scalarField, value) 
     return { contracts };
   }
   if (isMultipleContractsForm(formData?.implementationForm)) return null;
+  if (!singleContractScalarMatchesItem(formData, item)) return null;
   return { [scalarField]: value };
 }
 
@@ -143,6 +159,63 @@ function supplementaryChainAdam(item, formData) {
   const idx = item?.supplementaryIndex;
   if (idx == null || !formData) return '';
   return String(formData.supplementaryContracts?.[idx]?.khmdhsAdam || '').trim();
+}
+
+function planRoleForContractAdam(formData, adam) {
+  const want = normalizeAdamForLookup(adam);
+  if (!want) return '';
+  const found = (formData?.khmdhsSymvChainPlan?.items || []).find(
+    (entry) => normalizeAdamForLookup(entry?.adam) === want
+  );
+  return String(found?.role || '').trim();
+}
+
+function contractTitleForAdam(formData, adam) {
+  const want = normalizeAdamForLookup(adam);
+  if (!want) return '';
+  const snaps = formData?.khmdhsAdamChainMeta?.contractSnapshotsByAdam || {};
+  const snap = snaps[want] || snaps[adam];
+  if (snap?.title) return String(snap.title);
+  const histories = [
+    ...(formData?.khmdhsContractChainHistory || []),
+    ...((formData?.contracts || []).flatMap((row) => row?.khmdhsContractChainHistory || [])),
+  ];
+  const hit = histories.find((entry) => normalizeAdamForLookup(entry?.adam) === want);
+  return String(hit?.snapshot?.title || hit?.title || hit?.label || '');
+}
+
+/**
+ * Ποσό/ημερομηνία σύμβασης ζητιούνται μόνο για κύρια ή παράλληλη σύμβαση.
+ * Ενδιάμεσος κρίκος, παράταση ή αποκλεισμός δεν είναι δεύτερη σύμβαση της κάρτας.
+ */
+export function isNonContractAmountDeferred(review, item, formData) {
+  if (!item) return false;
+  if (
+    item.fieldId !== 'contractAmount'
+    && item.fieldId !== 'contractDate'
+    && item.fieldId !== 'contractEndDate'
+  ) {
+    return false;
+  }
+  const adam = reviewItemContractAdam(item) || normalizeAdamForLookup(item.chainAdam);
+  if (!adam) return false;
+
+  const role = planRoleForContractAdam(formData, adam);
+  if (role === 'main' || role === 'parallel') return false;
+  if (role && role !== 'main' && role !== 'parallel') return true;
+
+  const kind = review?.resolutions?.[chainKindReviewResolutionKey(adam)]?.value;
+  if (
+    kind === 'other'
+    || kind === 'programmatic'
+    || kind === 'extension'
+    || kind === 'ape'
+    || kind === 'modification'
+  ) {
+    return true;
+  }
+  if (isProgrammaticContractTitle(contractTitleForAdam(formData, adam))) return true;
+  return false;
 }
 
 /** Ποσό/ημ/νία συμπληρωματικής — μόνο μετά τον χαρακτηρισμό της πράξης */
@@ -588,6 +661,7 @@ export function isReviewItemResolved(review, formData, item) {
   }
 
   if (isSupplementaryFieldDeferred(review, item, formData)) return true;
+  if (isNonContractAmountDeferred(review, item, formData)) return true;
 
   if (resolution?.value != null && String(resolution.value).trim() !== '') {
     if (item.fieldId === 'supplementaryAmount' || item.fieldId === 'supplementaryDate') {
@@ -684,6 +758,7 @@ export function getUnresolvedReviewItems(review, formData) {
   if (!review?.items?.length) return [];
   return review.items.filter((item) => {
     if (isSupplementaryFieldDeferred(review, item, formData)) return false;
+    if (isNonContractAmountDeferred(review, item, formData)) return false;
     return !isReviewItemResolved(review, formData, item);
   });
 }

@@ -14,13 +14,26 @@
   'use strict';
 
   var CLOSED_STATUS = 'ΟΛΟΚΛΗΡΩΜΕΝΟ ΚΑΙ ΑΠΟΠΛΗΡΩΜΕΝΟ';
+  var ABANDONED_STATUS = 'ΑΠΕΝΤΑΓΜΕΝΟ';
   var KHMDHS_STALE_DAYS = 30;
 
-  function isKhmdhsChainClosedSubproject(projectOrStatus) {
-    var status = typeof projectOrStatus === 'string'
+  function readProjectStatus(projectOrStatus) {
+    return typeof projectOrStatus === 'string'
       ? projectOrStatus
       : projectOrStatus && projectOrStatus.projectStatus;
-    return status === CLOSED_STATUS;
+  }
+
+  function isKhmdhsChainClosedSubproject(projectOrStatus) {
+    return readProjectStatus(projectOrStatus) === CLOSED_STATUS;
+  }
+
+  function isKhmdhsAbandonedSubproject(projectOrStatus) {
+    return readProjectStatus(projectOrStatus) === ABANDONED_STATUS;
+  }
+
+  function isKhmdhsRefreshInactiveSubproject(projectOrStatus) {
+    return isKhmdhsChainClosedSubproject(projectOrStatus)
+      || isKhmdhsAbandonedSubproject(projectOrStatus);
   }
 
   function showBatchRefreshButton(userRole) {
@@ -29,7 +42,7 @@
 
   function canUserRefreshKhmdhs(user, project, options) {
     if (!user || !project) return false;
-    if (isKhmdhsChainClosedSubproject(project)) return false;
+    if (isKhmdhsRefreshInactiveSubproject(project)) return false;
     var role = user.role;
     if (role === 'USER') return false;
     if (role === 'ADMIN' || role === 'SUPERADMIN') return true;
@@ -203,6 +216,9 @@
     if (isKhmdhsChainClosedSubproject(project)) {
       return { kind: 'skipped', id: sid, label: label, reason: 'Ολοκληρωμένο' };
     }
+    if (isKhmdhsAbandonedSubproject(project)) {
+      return { kind: 'skipped', id: sid, label: label, reason: 'Απενταγμένο' };
+    }
     var seedAdam = opts.seedAdam;
     if (seedAdam == null) {
       seedAdam = getKhmdhsRefreshSeedAdam(project).adam;
@@ -283,6 +299,12 @@
         error: 'Το υποέργο είναι ολοκληρωμένο και αποπληρωμένο — ο κύκλος ΚΗΜΔΗΣ έχει κλείσει.'
       };
     }
+    if (isKhmdhsAbandonedSubproject(opts.project)) {
+      return {
+        ok: false,
+        error: 'Το υποέργο είναι απενταγμένο — η ανανέωση ΚΗΜΔΗΣ δεν επιτρέπεται.'
+      };
+    }
     if (!canUserRefreshKhmdhs(actor, opts.project, { visibleToEngineer: opts.visibleToEngineer })) {
       return { ok: false, error: 'Δεν έχετε δικαίωμα ανανέωσης ΚΗΜΔΗΣ για αυτό το υποέργο' };
     }
@@ -297,8 +319,11 @@
 
   return {
     CLOSED_STATUS: CLOSED_STATUS,
+    ABANDONED_STATUS: ABANDONED_STATUS,
     KHMDHS_STALE_DAYS: KHMDHS_STALE_DAYS,
     isKhmdhsChainClosedSubproject: isKhmdhsChainClosedSubproject,
+    isKhmdhsAbandonedSubproject: isKhmdhsAbandonedSubproject,
+    isKhmdhsRefreshInactiveSubproject: isKhmdhsRefreshInactiveSubproject,
     showBatchRefreshButton: showBatchRefreshButton,
     canUserRefreshKhmdhs: canUserRefreshKhmdhs,
     showCardRefreshButton: showCardRefreshButton,

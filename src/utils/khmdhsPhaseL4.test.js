@@ -90,7 +90,7 @@ describe('khmdhs phase L4', () => {
       expect(res.error).toMatch(/ηλεκτρονικά/i);
     });
 
-    test('allows true orphan', () => {
+    test('χωρίς τίτλο συμπληρωματικής και χωρίς ανάθεση πάει σε κανονική ανάκτηση', () => {
       const res = validateOrphanSupplementaryCandidate(
         { prevReferenceNo: null, nextRefNo: null, auctionRefNo: null },
         '25SYMV016417575',
@@ -100,7 +100,45 @@ describe('khmdhs phase L4', () => {
           existingChainAdams: [],
         }
       );
+      expect(res.ok).toBe(false);
+      expect(res.fallbackToChain).toBe(true);
+    });
+
+    test('συμπληρωματική χωρίς ανάθεση επιτρέπεται από τον τίτλο', () => {
+      const res = validateOrphanSupplementaryCandidate(
+        {
+          title: '1Η ΣΥΜΠΛΗΡΩΜΑΤΙΚΗ ΣΥΜΒΑΣΗ',
+          prevReferenceNo: null,
+          nextRefNo: null,
+          auctionRefNo: null,
+        },
+        '25SYMV016417575',
+        {
+          primaryContractAdam: '24SYMV014322448',
+          primaryContractRecord: { auctionRefNo: null },
+          existingChainAdams: [],
+        }
+      );
       expect(res.ok).toBe(true);
+    });
+
+    test('rejects independent contract from another award', () => {
+      const res = validateOrphanSupplementaryCandidate(
+        {
+          title: 'Αρχική σύμβαση έργου',
+          auctionRefNo: '25AWRD017000099',
+          prevReferenceNo: null,
+          nextRefNo: null,
+        },
+        '25SYMV017808386',
+        {
+          primaryContractAdam: '24SYMV014322448',
+          primaryContractRecord: { auctionRefNo: '24AWRD014000001' },
+          existingChainAdams: [],
+        }
+      );
+      expect(res.ok).toBe(false);
+      expect(res.fallbackToChain).toBe(true);
     });
   });
 });

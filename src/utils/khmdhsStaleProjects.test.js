@@ -32,6 +32,14 @@ describe('listKhmdhsStaleProjects', () => {
         khmdhsChainLastRefreshedAt: oldRefresh,
       },
       {
+        subprojectId: 'abandoned',
+        projectTitle: 'Έργο',
+        subprojectTitle: 'Απενταγμένο',
+        projectStatus: 'ΑΠΕΝΤΑΓΜΕΝΟ',
+        khmdhsAdam: '24SYMV000000004',
+        khmdhsChainLastRefreshedAt: oldRefresh,
+      },
+      {
         subprojectId: 'noseed',
         projectTitle: 'Έργο',
         subprojectTitle: 'Χωρίς κωδικό',

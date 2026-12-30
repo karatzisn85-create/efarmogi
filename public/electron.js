@@ -4889,7 +4889,7 @@ ipcMain.handle('check-khmdhs-staleness', async (_event, { maxAgeDays = null, act
         const pTitle = String(project.projectTitle || '').trim();
         const sTitle = String(project.subprojectTitle || '').trim();
         if (!pTitle || !sTitle || pTitle === 'undefined' || sTitle === 'undefined') continue;
-        if (refreshSeed.isKhmdhsChainClosedSubproject(project)) continue;
+        if (refreshSeed.isKhmdhsRefreshInactiveSubproject(project)) continue;
         const seedInfo = refreshSeed.getKhmdhsRefreshSeedAdam(project);
         if (!seedInfo.adam) continue;
 

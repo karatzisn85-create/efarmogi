@@ -8,7 +8,7 @@ import {
   canSaveManualContractWithoutKhmdhsContract,
   retrievedChainMissingContract,
 } from './khmdhsChainPresence';
-import { assessSupplementaryCrossAct } from './khmdhsSupplementaryAssess';
+import { assessSupplementaryCrossAct, isOrphanSupplementaryAddCandidate } from './khmdhsSupplementaryAssess';
 
 describe('khmdhsChainPresence', () => {
   const savedForm = {
@@ -147,5 +147,27 @@ describe('khmdhsSupplementaryAssess', () => {
       form
     );
     expect(res.needsConfirmation).toBe(true);
+  });
+
+  test('ανεξάρτητη σύμβαση με ανάθεση δεν είναι υποψήφια συμπληρωματική', () => {
+    expect(isOrphanSupplementaryAddCandidate({
+      title: 'Παροχή συμβουλευτικών υπηρεσιών',
+      auctionRefNo: '25AWRD017000001',
+    })).toBe(false);
+    expect(isOrphanSupplementaryAddCandidate({
+      title: '1Η ΣΥΜΠΛΗΡΩΜΑΤΙΚΗ ΣΥΜΒΑΣΗ',
+      auctionRefNo: '25AWRD017000001',
+    })).toBe(true);
+  });
+
+  test('ανεξάρτητη σύμβαση χωρίς ανάθεση δεν γίνεται συμπληρωματική μόνο από την έλλειψη ανάθεσης', () => {
+    expect(isOrphanSupplementaryAddCandidate({
+      title: 'ΕΠΙΣΚΕΥΗ ΚΤΙΡΙΟΥ ΚΑΙ ΔΙΑΜΟΡΦΩΣΗ ΑΥΛΕΙΟΥ ΧΩΡΟΥ',
+      auctionRefNo: null,
+    })).toBe(false);
+    expect(isOrphanSupplementaryAddCandidate({
+      title: '1Η ΣΥΜΠΛΗΡΩΜΑΤΙΚΗ ΣΥΜΒΑΣΗ',
+      auctionRefNo: null,
+    })).toBe(true);
   });
 });

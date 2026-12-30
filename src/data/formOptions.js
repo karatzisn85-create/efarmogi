@@ -320,6 +320,10 @@ export function isKhmdhsChainClosedSubproject(projectOrStatus) {
   return khmdhsRefresh.isKhmdhsChainClosedSubproject(projectOrStatus);
 }
 
+export function isKhmdhsRefreshInactiveSubproject(projectOrStatus) {
+  return khmdhsRefresh.isKhmdhsRefreshInactiveSubproject(projectOrStatus);
+}
+
 /**
  * Υπολογίζει τον χαρακτηρισμό ενός υποέργου: 'ΝΕΟ', 'ΣΥΝΕΧΙΖΟΜΕΝΟ', ή null.
  * - null: το υποέργο είναι "ΟΛΟΚΛΗΡΩΜΕΝΟ ΚΑΙ ΑΠΟΠΛΗΡΩΜΕΝΟ" → δεν εμφανίζεται χαρακτηρισμός

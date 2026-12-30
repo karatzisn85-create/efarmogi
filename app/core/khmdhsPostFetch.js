@@ -53,6 +53,7 @@
     EXTENSION: 'extension',
     REPUBLICATION: 'republication',
     APE: 'ape',
+    PROGRAMMATIC: 'programmatic',
     OTHER: 'other',
     UNCERTAIN: 'uncertain'
   };
@@ -63,6 +64,7 @@
     extension: 'Παράταση',
     republication: 'Ορθή επανάληψη',
     ape: 'ΑΠΕ',
+    programmatic: 'Προγραμματική σύμβαση',
     other: 'Άλλο',
     uncertain: 'Χρειάζεται έλεγχος'
   };
@@ -72,6 +74,7 @@
     'extension',
     'republication',
     'ape',
+    'programmatic',
     'other'
   ];
 
@@ -172,6 +175,17 @@
       return {
         title: 'Στοιχεία ΑΠΕ',
         hint: 'Καταγράφεται ως Ανακεφαλαιωτικός Πίνακας Εργασιών — χωρίς νέα συμπληρωματική γραμμή. Ανοίγει η καταχώριση ΑΠΕ με προσυμπληρωμένο ΑΔΑΜ.',
+        needsEndDate: false,
+        needsModAmount: false,
+        needsModAmountType: false,
+        needsModDate: false,
+        needsRepublicationTarget: false
+      };
+    }
+    if (kind === CHAIN_KIND.PROGRAMMATIC) {
+      return {
+        title: 'Προγραμματική σύμβαση',
+        hint: 'Μένει στην αλυσίδα ως προγραμματική σύμβαση. Δεν γίνεται δεύτερη σύμβαση έργου και δεν αλλάζει το ποσό της κάρτας.',
         needsEndDate: false,
         needsModAmount: false,
         needsModAmountType: false,

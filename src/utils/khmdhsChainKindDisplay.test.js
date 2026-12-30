@@ -130,6 +130,7 @@ describe('επιλογές χαρακτηρισμού', () => {
   test('πάντα περιλαμβάνουν ΑΠΕ — ακόμα και σε παλιά στοιχεία χωρίς την επιλογή', () => {
     const values = buildChainKindSelectOptions().map((o) => o.value);
     expect(values).toContain('ape');
+    expect(values).toContain('programmatic');
     const stale = enrichChainKindReviewItem({
       fieldId: 'chainKindReview',
       chainAdam: '25SYMV000000001',
@@ -139,5 +140,6 @@ describe('επιλογές χαρακτηρισμού', () => {
       ],
     }, {});
     expect(stale.kindOptions.map((o) => o.value)).toContain('ape');
+    expect(stale.kindOptions.map((o) => o.value)).toContain('programmatic');
   });
 });

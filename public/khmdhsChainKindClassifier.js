@@ -15,6 +15,7 @@ const CHAIN_KIND = {
   EXTENSION: 'extension',
   REPUBLICATION: 'republication',
   APE: 'ape',
+  PROGRAMMATIC: 'programmatic',
   OTHER: 'other',
   UNCERTAIN: 'uncertain',
 };
@@ -31,6 +32,7 @@ const USER_CHAIN_KIND_OPTIONS = [
   CHAIN_KIND.EXTENSION,
   CHAIN_KIND.REPUBLICATION,
   CHAIN_KIND.APE,
+  CHAIN_KIND.PROGRAMMATIC,
   CHAIN_KIND.OTHER,
 ];
 
@@ -41,6 +43,7 @@ function kindLabelEl(kind) {
     case CHAIN_KIND.EXTENSION: return 'παράταση';
     case CHAIN_KIND.REPUBLICATION: return 'ορθή επανάληψη';
     case CHAIN_KIND.APE: return 'ΑΠΕ';
+    case CHAIN_KIND.PROGRAMMATIC: return 'προγραμματική σύμβαση';
     case CHAIN_KIND.OTHER: return 'άλλο';
     case CHAIN_KIND.UNCERTAIN: return 'αδιευκρίνιστο';
     default: return 'σχετική πράξη';
@@ -242,6 +245,23 @@ function resolveChainNodeKind(parentRecord, childRecord) {
     };
   }
 
+  const programmaticTitle = String(childRecord?.title || '')
+    .toLocaleLowerCase('el-GR')
+    .includes('προγραμματικ');
+  if (programmaticTitle) {
+    return {
+      suggestedKind: CHAIN_KIND.PROGRAMMATIC,
+      confidence: CONFIDENCE.HIGH,
+      khmdhsLinkKind,
+      kind: CHAIN_KIND.PROGRAMMATIC,
+      needsReview: true,
+      kindConflict: false,
+      kindReclassified: false,
+      kindNote: 'Ο τίτλος δείχνει προγραμματική σύμβαση. Επιβεβαιώστε — δεν είναι σύμβαση έργου και δεν αλλάζει το ποσό της κάρτας.',
+      kindSignals: ['Τίτλος: προγραμματική σύμβαση'],
+    };
+  }
+
   // 2) ΑΠΕ — πριν τις οικονομικές ενδείξεις (το ποσό δεν το κάνει συμπληρωματική)
   const apeHit = detectApeDocument(childRecord);
   if (apeHit) {
@@ -353,6 +373,7 @@ function resolveChainNodeKind(parentRecord, childRecord) {
 function hasFinancialSupplementarySignals(h) {
   const kind = h.effectiveKind || h.userKind || h.kind;
   if (kind === CHAIN_KIND.APE || h.suggestedKind === CHAIN_KIND.APE) return false;
+  if (kind === CHAIN_KIND.PROGRAMMATIC || h.suggestedKind === CHAIN_KIND.PROGRAMMATIC) return false;
   const title = String(h.snapshot?.title || h.title || h.label || '').toLowerCase();
   if (RE_APE.test(title)) return false;
   const hasAmount = !!(h.contractAmount && String(h.contractAmount).trim())
@@ -376,10 +397,11 @@ function isPureExtensionOnly(h) {
 function needsAmendmentKindReviewBeforeAmount(h) {
   if (!h || h.isRoot) return false;
   const kind = h.effectiveKind || h.userKind || h.kind;
-  if (kind === CHAIN_KIND.EXTENSION || kind === CHAIN_KIND.REPUBLICATION || kind === CHAIN_KIND.APE) return false;
+  if (kind === CHAIN_KIND.EXTENSION || kind === CHAIN_KIND.REPUBLICATION || kind === CHAIN_KIND.APE
+    || kind === CHAIN_KIND.PROGRAMMATIC) return false;
   if (hasFinancialSupplementarySignals(h)) return false;
   if (h.needsReview || h.confidence !== CONFIDENCE.HIGH) return true;
-  if (kind === CHAIN_KIND.UNCERTAIN || kind === CHAIN_KIND.OTHER) return true;
+  if (kind === CHAIN_KIND.UNCERTAIN || kind === CHAIN_KIND.OTHER || kind === CHAIN_KIND.PROGRAMMATIC) return true;
   if (h.suggestedKind === CHAIN_KIND.EXTENSION) return true;
   return false;
 }
@@ -390,8 +412,8 @@ function needsAmendmentKindReviewBeforeAmount(h) {
 function isChainSupplementaryCandidate(h) {
   if (!h?.adam || h.isRoot) return false;
   const kind = h.effectiveKind || h.userKind || h.kind;
-  if (kind === CHAIN_KIND.REPUBLICATION || kind === CHAIN_KIND.APE) return false;
-  if (h.suggestedKind === CHAIN_KIND.APE) return false;
+  if (kind === CHAIN_KIND.REPUBLICATION || kind === CHAIN_KIND.APE || kind === CHAIN_KIND.PROGRAMMATIC) return false;
+  if (h.suggestedKind === CHAIN_KIND.APE || h.suggestedKind === CHAIN_KIND.PROGRAMMATIC) return false;
   if (isPureExtensionOnly(h)) return false;
   if (needsAmendmentKindReviewBeforeAmount(h)) return false;
   if (kind === CHAIN_KIND.MODIFICATION) return true;

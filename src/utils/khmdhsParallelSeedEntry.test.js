@@ -97,6 +97,38 @@ describe('σπόρος ΑΔΑΜ σύμβασης σε ανάθεση με παρ
     expect(res.amount).toBeNull();
   });
 
+  test('ακυρωμένος σπόρος ξεκινά από την ισχύουσα αδελφή σύμβαση', async () => {
+    const cancelledAdam = '25SYMV016444735';
+    const liveAdam = '25SYMV016451552';
+    const cancelledRecords = new Map([
+      [cancelledAdam, {
+        title: 'Ακυρωμένη σύμβαση',
+        referenceNumber: cancelledAdam,
+        cancelled: true,
+        auctionRefNo: '25AWRD016400000',
+      }],
+      [liveAdam, {
+        title: 'Ισχύουσα σύμβαση',
+        referenceNumber: liveAdam,
+        cancelled: false,
+        auctionRefNo: '25AWRD016400000',
+        prevReferenceNo: null,
+      }],
+    ]);
+    const info = detectParallelContractSiblings(cancelledRecords);
+    const entry = await resolveMainContractEntryForSymvSeed(
+      {
+        contracts: [
+          { adam: liveAdam, modified: false, cancelled: false },
+        ],
+      },
+      cancelledAdam,
+      cancelledRecords,
+      info
+    );
+    expect(entry).toBe(liveAdam);
+  });
+
   test('γνήσια ορφανή συμπληρωματική εξακολουθεί να δείχνει στην αρχική σύμβαση', async () => {
     const suppAdam = '25SYMV018000001';
     const withSupp = new Map(recordsByAdam);

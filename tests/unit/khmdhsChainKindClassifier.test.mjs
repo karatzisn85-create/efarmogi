@@ -7,9 +7,32 @@ const clf = require('../../public/khmdhsChainKindClassifier.js');
 
 test('επιλογές χρήστη περιλαμβάνουν ΑΠΕ', () => {
   assert.deepEqual(clf.USER_CHAIN_KIND_OPTIONS, [
-    'modification', 'extension', 'republication', 'ape', 'other',
+    'modification', 'extension', 'republication', 'ape', 'programmatic', 'other',
   ]);
   assert.equal(clf.kindLabelEl('ape'), 'ΑΠΕ');
+  assert.equal(clf.kindLabelEl('programmatic'), 'προγραμματική σύμβαση');
+});
+
+test('τίτλος προγραμματικής προτείνει προγραμματική και όχι συμπληρωματική', () => {
+  const parent = { nextModified: true, title: 'Αρχική σύμβαση' };
+  const child = {
+    title: 'ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ ΜΕΤΑΞΥ ΠΕΡΙΦΕΡΕΙΑΣ ΚΑΙ ΔΗΜΟΥ',
+    contractBudget: 5500000,
+    totalCostWithVAT: 6820000,
+  };
+  const res = clf.resolveChainNodeKind(parent, child);
+  assert.equal(res.suggestedKind, 'programmatic');
+  assert.equal(res.kind, 'programmatic');
+  assert.equal(res.needsReview, true);
+  assert.equal(clf.isChainSupplementaryCandidate({
+    adam: '24SYMV014243127',
+    isRoot: false,
+    suggestedKind: 'programmatic',
+    kind: 'programmatic',
+    contractAmount: '6.820.000,00',
+    title: child.title,
+    snapshot: child,
+  }), false);
 });
 
 test('τίτλος ΑΠΕ προτείνει ΑΠΕ και όχι συμπληρωματική — ακόμα κι αν έχει ποσό', () => {

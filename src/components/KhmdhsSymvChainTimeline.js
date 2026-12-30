@@ -73,6 +73,7 @@ const ROLE_COLORS = {
   supplementary: '#059669',
   extension: '#d97706',
   intermediate: '#475569',
+  programmatic: '#6d28d9',
 };
 
 function roleColorFromLabel(label) {
@@ -81,6 +82,7 @@ function roleColorFromLabel(label) {
   if (l.includes('συμπληρωματ')) return ROLE_COLORS.supplementary;
   if (l.includes('παράταση') || l.includes('παραταση')) return ROLE_COLORS.extension;
   if (l.includes('ενδιάμεσ') || l.includes('ενδιαμεσ')) return ROLE_COLORS.intermediate;
+  if (l.includes('προγραμματικ')) return ROLE_COLORS.programmatic;
   if (l.includes('παράλληλ')) return ROLE_COLORS.parallel;
   return ROLE_COLORS.intermediate;
 }

@@ -154,6 +154,10 @@ function isKhmdhsChainClosedSubproject(project) {
   return khmdhsRefreshCore.isKhmdhsChainClosedSubproject(project);
 }
 
+function isKhmdhsRefreshInactiveSubproject(project) {
+  return khmdhsRefreshCore.isKhmdhsRefreshInactiveSubproject(project);
+}
+
 /**
  * Ηλικία δεδομένων ΚΗΜΔΗΣ σε ημέρες — ίδιος ορισμός με το σήμα φρεσκάδας στην κάρτα.
  * Αν έχει γίνει επιτυχημένη ανανέωση, μετρά πότε κοιτάξαμε τελευταία φορά το ΚΗΜΔΗΣ.
@@ -244,6 +248,7 @@ module.exports = {
   isConfirmedStitchPlan,
   canUserRefreshKhmdhsOnServer,
   isKhmdhsChainClosedSubproject,
+  isKhmdhsRefreshInactiveSubproject,
   readStoredApeAmountRaw,
   parseStoredApeAmountGross,
 };

@@ -1444,6 +1444,7 @@ export function applyStitchRefreshResults(project, stitchResults, {
       stitchCoversStages: Array.isArray(seg?.coversStages) && seg.coversStages.length
         ? seg.coversStages
         : null,
+      skipSymvPlannerGate: true,
     });
     running = lastApply.form;
     if (Array.isArray(lastApply.warnings)) allWarnings.push(...lastApply.warnings);
@@ -1525,6 +1526,7 @@ export function applyAdamChainResult(prev, chainRes, {
   symvChainPlan = null,
   applyMode = 'replace',
   stitchCoversStages = null,
+  skipSymvPlannerGate = false,
 } = {}) {
   if (!chainRes?.success) {
     return {
@@ -1539,6 +1541,17 @@ export function applyAdamChainResult(prev, chainRes, {
   }
 
   if (applyMode === 'stitch' && (contractIndex == null || contractIndex < 0) && !symvChainPlan?.items?.length) {
+    if (!skipSymvPlannerGate && shouldOfferSymvChainPlanner(chainRes)) {
+      return {
+        form: prev,
+        warnings: ['symvPlannerRequired'],
+        apeConflict: null,
+        statusAutoUpdated: null,
+        protectedCount: 0,
+        protectedFields: [],
+        implementationFormAutoUpdated: null,
+      };
+    }
     return applyAdamChainResultStitch(prev, chainRes, {
       seedAdam,
       branchAnchor,

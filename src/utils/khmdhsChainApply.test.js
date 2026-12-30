@@ -196,10 +196,46 @@ describe('applyAdamChainResult payments merge', () => {
     const { form } = applyAdamChainResult(prev, chainRes, {
       seedAdam: '25SYMV016948065',
       applyMode: 'stitch',
+      skipSymvPlannerGate: true,
     });
     const adams = (form.khmdhsPayments || []).map((p) => p.adam);
     expect(adams).toContain('25PAY000000001');
     expect(adams).not.toContain('25PAY000000099');
+  });
+
+  test('συρραφή χωρίς κατανομή και με 2+ SYMV ζητά χαρακτηρισμό', () => {
+    const prev = {
+      projectStatus: 'ΕΚΤΕΛΟΥΜΕΝΟ - ΣΥΜΒΑΣΙΟΠΟΙΗΜΕΝΟ',
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '25SYMV016451552',
+      khmdhsContractSnapshot: { referenceNumber: '25SYMV016451552' },
+    };
+    const chainRes = {
+      success: true,
+      contract: {
+        adam: '25SYMV016451552',
+        snapshot: { referenceNumber: '25SYMV016451552', title: 'Κατασκευή βιοκλιματικού έργου' },
+        fetchedAt: '2026-08-01T00:00:00.000Z',
+        formFields: { contractAmount: '100', contractDate: '2025-03-11' },
+      },
+      contractChainHistory: [
+        { adam: '24SYMV014243127', title: 'Προγραμματική σύμβαση' },
+        { adam: '25SYMV016451552', isRoot: true },
+      ],
+      chainMeta: {
+        linkedAdams: { contracts: ['24SYMV014243127', '25SYMV016451552'] },
+        contractSnapshotsByAdam: {
+          '24SYMV014243127': { title: 'Προγραμματική σύμβαση', referenceNumber: '24SYMV014243127' },
+          '25SYMV016451552': { title: 'Κατασκευή βιοκλιματικού έργου', referenceNumber: '25SYMV016451552' },
+        },
+      },
+    };
+    const result = applyAdamChainResult(prev, chainRes, {
+      seedAdam: '25SYMV016451552',
+      applyMode: 'stitch',
+    });
+    expect(result.warnings).toContain('symvPlannerRequired');
+    expect(result.form).toBe(prev);
   });
 });
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const { test, expect } = require('./helpers/real-app.cjs');
-const { closeRead, readPersisted } = require('./helpers/actions.cjs');
+const { closeRead, readPersisted, openPhaseBEdit } = require('./helpers/actions.cjs');
 const {
   useLiveKhmdhs,
   fetchAndFinish,
@@ -29,6 +29,7 @@ test('P4-70 κατανομή: λάθος ρόλοι δεν εφαρμόζοντ�
   }).last();
   await expect(modal.getByText('Κατανομή εγγραφών SYMV')).toBeVisible();
   await expect(modal.getByLabel(/Ρόλος για/).first().locator('option', { hasText: 'ΑΠΕ' })).toHaveCount(1);
+  await expect(modal.getByLabel(/Ρόλος για/).first().locator('option', { hasText: 'Προγραμματική σύμβαση' })).toHaveCount(1);
 
   await setSymvPlanRoles(window, ['skip', 'skip']);
   await modal.getByRole('button', { name: 'Εφαρμογή κατανομής' }).click();
@@ -119,6 +120,59 @@ test('P4-74 κατανομή: κύρια + ενδιάμεσος κρίκος', a
   const history = JSON.stringify(saved.khmdhsContractChainHistory || []);
   expect(history.toUpperCase()).toContain(SYMV_B);
   await closeRead(window);
+
+  await openPhaseBEdit(window, 'sub-legacy');
+  const pendingFab = window.getByRole('button', { name: /Εκκρεμεί έλεγχος ΚΗΜΔΗΣ/ });
+  if (await pendingFab.count()) {
+    await pendingFab.first().click();
+    const review = window.locator('[data-khmdhs-review-modal]');
+    if (await review.count()) {
+      await expect(review.getByText('Ποσό σύμβασης 2 (με ΦΠΑ)')).toHaveCount(0);
+      const later = review.getByRole('button', { name: /Θα το ελέγξω αργότερα|Κλείσιμο/ });
+      if (await later.count()) await later.first().click();
+    }
+  }
+  await expect(window.getByText('Ποσό σύμβασης 2 (με ΦΠΑ)')).toHaveCount(0);
+});
+
+test('P4-78 κατανομή: κύρια + προγραμματική σύμβαση', async ({ app }) => {
+  const { window, testDir } = app;
+  await fetchAsphaltPlanner(window, { plan: ['main', 'programmatic'] });
+  await saveAndOpenDetailsPhaseB(window, 'sub-legacy', {
+    testDir,
+    projectId: 'proj-old',
+    persistPath: 'khmdhsAdam',
+    persistEquals: SYMV_A,
+  });
+  const panel = window.getByTestId('read-panel');
+  await expect(panel.getByText(SYMV_A).first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Ανάπτυξη' }).last().click();
+  await expect(panel.getByText(/Προγραμματική σύμβαση/i).first()).toBeVisible();
+  const saved = readPersisted(testDir, 'proj-old', 'sub-legacy');
+  expect(saved.implementationForm).toBe('Μια Σύμβαση');
+  expect(String(saved.khmdhsAdam || '').toUpperCase()).toBe(SYMV_A);
+  expect((saved.contracts || []).length).toBe(0);
+  const planItem = (saved.khmdhsSymvChainPlan?.items || []).find(
+    (item) => String(item.adam || '').toUpperCase() === SYMV_B
+  );
+  expect(planItem?.role).toBe('programmatic');
+  const history = JSON.stringify(saved.khmdhsContractChainHistory || []);
+  expect(history.toUpperCase()).toContain(SYMV_B);
+  expect(history).toMatch(/Προγραμματική σύμβαση/);
+  await closeRead(window);
+
+  await openPhaseBEdit(window, 'sub-legacy');
+  const pendingFab = window.getByRole('button', { name: /Εκκρεμεί έλεγχος ΚΗΜΔΗΣ/ });
+  if (await pendingFab.count()) {
+    await pendingFab.first().click();
+    const review = window.locator('[data-khmdhs-review-modal]');
+    if (await review.count()) {
+      await expect(review.getByText('Ποσό σύμβασης 2 (με ΦΠΑ)')).toHaveCount(0);
+      const later = review.getByRole('button', { name: /Θα το ελέγξω αργότερα|Κλείσιμο/ });
+      if (await later.count()) await later.first().click();
+    }
+  }
+  await expect(window.getByText('Ποσό σύμβασης 2 (με ΦΠΑ)')).toHaveCount(0);
 });
 
 test('P4-75 κατανομή: κύρια + παράταση προθεσμίας', async ({ app }) => {

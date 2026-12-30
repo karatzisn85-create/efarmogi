@@ -2,7 +2,7 @@
  * Συλλογή και προεπιλογή ρόλων για όλα τα SYMV της αλυσίδας ΚΗΜΔΗΣ.
  */
 
-import { isSubstantiveContractSymvSnapshot, nonContractSymvReason } from './khmdhsSubstantiveContractSymv';
+import { isProgrammaticContractTitle, isSubstantiveContractSymvSnapshot, nonContractSymvReason } from './khmdhsSubstantiveContractSymv';
 import { grossFromContractBudget, grossFromContractRecord } from './khmdhsVatHelper';
 import {
   CHAIN_LINK_STAGE,
@@ -21,6 +21,7 @@ export const SYMV_CHAIN_ROLE = {
   APE: 'ape',
   EXTENSION: 'extension',
   INTERMEDIATE: 'intermediate',
+  PROGRAMMATIC: 'programmatic',
 };
 
 export const SYMV_CHAIN_ROLE_LABELS = {
@@ -32,6 +33,7 @@ export const SYMV_CHAIN_ROLE_LABELS = {
   [SYMV_CHAIN_ROLE.APE]: 'ΑΠΕ',
   [SYMV_CHAIN_ROLE.EXTENSION]: 'Παράταση / διατήρηση προθεσμίας',
   [SYMV_CHAIN_ROLE.INTERMEDIATE]: 'Ενδιάμεσος κρίκος αλυσίδας',
+  [SYMV_CHAIN_ROLE.PROGRAMMATIC]: 'Προγραμματική σύμβαση',
 };
 
 function normalizeAdam(adam) {
@@ -138,6 +140,9 @@ export function inferDefaultSymvRole(doc, chainRes) {
   if (!doc) return SYMV_CHAIN_ROLE.SKIP;
 
   const title = String(doc.title || doc.historyLabel || '').toUpperCase();
+  if (isProgrammaticContractTitle(doc.title) || isProgrammaticContractTitle(doc.historyLabel)) {
+    return SYMV_CHAIN_ROLE.PROGRAMMATIC;
+  }
   const isPrimary = doc.isChainRoot
     || doc.isChainSeed
     || normalizeAdam(chainRes?.contract?.adam) === doc.adam;
@@ -223,6 +228,7 @@ export function buildDefaultSymvChainPlan(chainRes, project = null) {
       amount: role === SYMV_CHAIN_ROLE.SKIP
         || role === SYMV_CHAIN_ROLE.EXTENSION
         || role === SYMV_CHAIN_ROLE.INTERMEDIATE
+        || role === SYMV_CHAIN_ROLE.PROGRAMMATIC
         ? ''
         : (doc.defaultAmount || ''),
       label: '',
@@ -270,14 +276,19 @@ export function validateSymvChainPlan(plan) {
   if (mains.length > 1) {
     return { ok: false, error: 'Μόνο μία κύρια σύμβαση επιτρέπεται — οι υπόλοιπες ως παράλληλες ή συμπληρωματικές.' };
   }
-  const intermediates = items.filter((i) => i.role === SYMV_CHAIN_ROLE.INTERMEDIATE);
-  const missingIntermediateDate = intermediates.find(
+  const datedLinks = items.filter((i) => (
+    i.role === SYMV_CHAIN_ROLE.INTERMEDIATE || i.role === SYMV_CHAIN_ROLE.PROGRAMMATIC
+  ));
+  const missingLinkDate = datedLinks.find(
     (i) => !String(i.date || '').trim()
   );
-  if (missingIntermediateDate) {
+  if (missingLinkDate) {
+    const what = missingLinkDate.role === SYMV_CHAIN_ROLE.PROGRAMMATIC
+      ? 'την προγραμματική σύμβαση'
+      : 'τον ενδιάμεσο κρίκο';
     return {
       ok: false,
-      error: `Ορίστε ημερομηνία εγγράφου για τον ενδιάμεσο κρίκο ${missingIntermediateDate.adam}.`,
+      error: `Ορίστε ημερομηνία εγγράφου για ${what} ${missingLinkDate.adam}.`,
     };
   }
   return { ok: true, contractCount: contractLike.length };
@@ -315,13 +326,25 @@ export function mergeExistingSymvPlanOntoChain(existingPlan, chainRes, project =
     if (adam) prevByAdam.set(adam, item);
   });
 
+  const docsByAdam = new Map();
+  collectPlannerChainDocuments(chainRes, ctx).forEach((doc) => {
+    docsByAdam.set(normalizeAdam(doc.adam), doc);
+  });
+
   const items = base.items.map((item) => {
     const prev = prevByAdam.get(normalizeAdam(item.adam));
     if (!prev?.role) return item;
-    const role = prev.role;
+    const doc = docsByAdam.get(normalizeAdam(item.adam));
+    const looksProgrammatic = isProgrammaticContractTitle(doc?.title)
+      || isProgrammaticContractTitle(doc?.historyLabel)
+      || isProgrammaticContractTitle(prev.label);
+    const role = (looksProgrammatic && prev.role === SYMV_CHAIN_ROLE.INTERMEDIATE)
+      ? SYMV_CHAIN_ROLE.PROGRAMMATIC
+      : prev.role;
     const keepAmount = role !== SYMV_CHAIN_ROLE.SKIP
       && role !== SYMV_CHAIN_ROLE.EXTENSION
       && role !== SYMV_CHAIN_ROLE.INTERMEDIATE
+      && role !== SYMV_CHAIN_ROLE.PROGRAMMATIC
       && role !== SYMV_CHAIN_ROLE.KEEP;
     return {
       ...item,
@@ -454,11 +477,10 @@ export function resolveReusablePlanForKhmdhsRefresh(existingPlan, refreshRes, ex
   );
 }
 
-/** Νέα πραγματική σύμβαση (όχι auto-skip): η κάρτα ξαναρωτά κατανομή. */
+/** Νέα ή αχαρακτήριστη αλυσίδα με 2+ SYMV: η κάρτα ξαναρωτά κατανομή. */
 export function needsSymvPlannerAfterKhmdhsRefresh(existingPlan, refreshRes, extra = {}) {
   const reusable = resolveReusablePlanForKhmdhsRefresh(existingPlan, refreshRes, extra);
   if (reusable?.items?.length) return false;
-  if (!existingPlan?.items?.length) return false;
   return shouldOfferSymvChainPlanner(resolvePlanChainResForKhmdhsRefresh(refreshRes));
 }
 
@@ -547,7 +569,9 @@ export function getSymvPlanCustomLabel(plan, adam) {
   const norm = normalizeAdam(adam);
   if (!norm || !plan?.items?.length) return '';
   const item = plan.items.find((i) => normalizeAdam(i.adam) === norm);
-  if (!item || item.role !== SYMV_CHAIN_ROLE.INTERMEDIATE) return '';
+  if (!item) return '';
+  if (item.role === SYMV_CHAIN_ROLE.PROGRAMMATIC) return 'Προγραμματική σύμβαση';
+  if (item.role !== SYMV_CHAIN_ROLE.INTERMEDIATE) return '';
   return String(item.label || '').trim();
 }
 
@@ -566,6 +590,16 @@ export function overlaySymvPlanLabelsOnChainHistory(history, plan) {
         kind: 'ape',
         role: 'ape',
         kindNote: h.kindNote || 'ΑΠΕ — χωρίς συμπληρωματική γραμμή.',
+      };
+    }
+    if (item.role === SYMV_CHAIN_ROLE.PROGRAMMATIC) {
+      return {
+        ...h,
+        label: 'Προγραμματική σύμβαση',
+        effectiveKind: 'programmatic',
+        kind: 'programmatic',
+        role: 'programmatic',
+        kindNote: 'Προγραμματική σύμβαση — δεν είναι σύμβαση έργου και δεν αλλάζει το ποσό της κάρτας.',
       };
     }
     if (item.role !== SYMV_CHAIN_ROLE.INTERMEDIATE) return h;

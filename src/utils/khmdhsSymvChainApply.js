@@ -107,6 +107,8 @@ function symvRoleToChainKind(role) {
       return CHAIN_KIND.EXTENSION;
     case SYMV_CHAIN_ROLE.INTERMEDIATE:
       return CHAIN_KIND.OTHER;
+    case SYMV_CHAIN_ROLE.PROGRAMMATIC:
+      return CHAIN_KIND.PROGRAMMATIC;
     case SYMV_CHAIN_ROLE.SKIP:
     default:
       return CHAIN_KIND.OTHER;
@@ -123,6 +125,9 @@ function buildKindNote(role, planItem) {
     return custom
       ? `Ενδιάμεσος κρίκος: ${custom}`
       : 'Ενδιάμεσος κρίκος αλυσίδας — χωρίς επίπτωση σε ποσό/σύμβαση.';
+  }
+  if (role === SYMV_CHAIN_ROLE.PROGRAMMATIC) {
+    return 'Προγραμματική σύμβαση — δεν είναι σύμβαση έργου και δεν αλλάζει το ποσό της κάρτας.';
   }
   if (role === SYMV_CHAIN_ROLE.EXTENSION) {
     return 'Παράταση — ενημέρωση προθεσμίας εκτέλεσης.';
@@ -168,6 +173,9 @@ function buildHistoryEntryFromPlan(adam, planItem, chainRes, existingEntry = nul
     case SYMV_CHAIN_ROLE.INTERMEDIATE:
       label = String(planItem?.label || '').trim() || 'Ενδιάμεσος κρίκος';
       break;
+    case SYMV_CHAIN_ROLE.PROGRAMMATIC:
+      label = 'Προγραμματική σύμβαση';
+      break;
     case SYMV_CHAIN_ROLE.PARALLEL:
       label = existingEntry?.label || 'Παράλληλη σύμβαση';
       break;
@@ -175,7 +183,11 @@ function buildHistoryEntryFromPlan(adam, planItem, chainRes, existingEntry = nul
       label = existingEntry?.label || '';
   }
 
-  const amount = (role === SYMV_CHAIN_ROLE.EXTENSION || role === SYMV_CHAIN_ROLE.INTERMEDIATE)
+  const amount = (
+    role === SYMV_CHAIN_ROLE.EXTENSION
+    || role === SYMV_CHAIN_ROLE.INTERMEDIATE
+    || role === SYMV_CHAIN_ROLE.PROGRAMMATIC
+  )
     ? ''
     : formatPlanAmount(planItem?.amount) || existingEntry?.contractAmount || '';
 
@@ -208,6 +220,7 @@ const CHAIN_TIMELINE_ROLES = new Set([
   SYMV_CHAIN_ROLE.APE,
   SYMV_CHAIN_ROLE.EXTENSION,
   SYMV_CHAIN_ROLE.INTERMEDIATE,
+  SYMV_CHAIN_ROLE.PROGRAMMATIC,
 ]);
 
 /** Ιστορικό αλυσίδας από σχέδιο: όλα τα ενεργά έγγραφα, ταξινόμηση κατά ημερομηνία. */
@@ -364,7 +377,8 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
         meta.apeAmount = String(planItem.amount).trim();
       }
     }
-    if (planItem.role === SYMV_CHAIN_ROLE.INTERMEDIATE) {
+    if (planItem.role === SYMV_CHAIN_ROLE.INTERMEDIATE
+      || planItem.role === SYMV_CHAIN_ROLE.PROGRAMMATIC) {
       meta.modDate = String(planItem.date || '').slice(0, 10);
     }
     const note = planItem.role === SYMV_CHAIN_ROLE.SKIP
@@ -373,9 +387,11 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
         ? (String(planItem.label || '').trim()
           ? `Ενδιάμεσος κρίκος: ${planItem.label}`
           : 'Ενδιάμεσος κρίκος αλυσίδας')
-        : planItem.role === SYMV_CHAIN_ROLE.APE
-          ? 'Ορίστηκε ως ΑΠΕ στη κατανομή SYMV'
-          : 'Ορίστηκε στη κατανομή SYMV';
+        : planItem.role === SYMV_CHAIN_ROLE.PROGRAMMATIC
+          ? 'Προγραμματική σύμβαση'
+          : planItem.role === SYMV_CHAIN_ROLE.APE
+            ? 'Ορίστηκε ως ΑΠΕ στη κατανομή SYMV'
+            : 'Ορίστηκε στη κατανομή SYMV';
 
     if (kindItem) {
       next = resolveReviewItem(next, kindItem, {
@@ -433,7 +449,7 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
   });
 
   (next.items || []).forEach((item) => {
-    const adam = normalizeAdam(item.chainAdam || item.adam);
+    const adam = normalizeAdam(item.chainAdam || item.contractAdam || item.adam);
     if (!adam) return;
     const planItem = planByAdam.get(adam);
     if (!planItem) return;
@@ -447,6 +463,24 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
           value: '—',
           source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
           note: 'Αποκλείστηκε στη κατανομή SYMV',
+        });
+      }
+      return;
+    }
+
+    if (planItem.role === SYMV_CHAIN_ROLE.INTERMEDIATE
+      || planItem.role === SYMV_CHAIN_ROLE.PROGRAMMATIC) {
+      if (
+        item.fieldId === 'contractAmount'
+        || item.fieldId === 'contractDate'
+        || item.fieldId === 'contractEndDate'
+      ) {
+        next = resolveReviewItem(next, item, {
+          value: '—',
+          source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+          note: planItem.role === SYMV_CHAIN_ROLE.PROGRAMMATIC
+            ? 'Προγραμματική σύμβαση — χωρίς ποσό σύμβασης έργου'
+            : 'Ενδιάμεσος κρίκος — χωρίς ποσό σύμβασης',
         });
       }
       return;

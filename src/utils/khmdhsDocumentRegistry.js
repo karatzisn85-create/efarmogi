@@ -825,6 +825,9 @@ function resolveChainHistoryRoleLabel(h, review, project) {
   if (planItem?.role === SYMV_CHAIN_ROLE.INTERMEDIATE) {
     return 'Ενδιάμεσος κρίκος';
   }
+  if (planItem?.role === SYMV_CHAIN_ROLE.PROGRAMMATIC) {
+    return 'Προγραμματική σύμβαση';
+  }
 
   const stored = String(h?.label || '').trim().replace(/\s*\(επιλεγμένη\)/i, '').trim();
   if (stored && stored !== CHAIN_KIND_LABEL.other) return stored;

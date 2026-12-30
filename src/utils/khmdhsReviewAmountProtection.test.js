@@ -965,4 +965,103 @@ describe('παράλληλες συμβάσεις — δείκτης ποσού'
     expect(amounts.map((i) => i.contractIndex)).toEqual([0, 1]);
     expect(amounts.map((i) => i.contractAdam)).toEqual(['24SYMV000000001', '24SYMV000000002']);
   });
+
+  test('ενδιάμεσος κρίκος δεν ζητά δεύτερο ποσό και δεν σβήνει το ποσό της κύριας σύμβασης', () => {
+    const item1 = {
+      fieldId: 'contractAmount',
+      contractIndex: 0,
+      contractAdam: '25SYMV016451552',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '4.196.637,45 €',
+      label: 'Ποσό σύμβασης 1 (με ΦΠΑ)',
+    };
+    const item2 = {
+      fieldId: 'contractAmount',
+      contractIndex: 1,
+      contractAdam: '24SYMV014243127',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '169.275,65 €',
+      label: 'Ποσό σύμβασης 2 (με ΦΠΑ)',
+    };
+    const form = {
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '25SYMV016451552',
+      contractAmount: '3.676.368,60',
+      contracts: [],
+      khmdhsSymvChainPlan: {
+        items: [
+          { adam: '24SYMV014243127', role: 'intermediate', label: 'ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ' },
+          { adam: '25SYMV016451552', role: 'parallel', amount: '3.676.368,60' },
+        ],
+      },
+      khmdhsDataQualityReview: {
+        items: [item1, item2],
+        resolutions: {
+          'contractAmount::0': {
+            value: '3.676.368,60',
+            khmdhsSuggestedValue: '4.196.637,45',
+            source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+          },
+          'chainKindReview::24SYMV014243127': {
+            value: 'other',
+            note: 'Ενδιάμεσος κρίκος: ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ',
+          },
+        },
+      },
+    };
+
+    expect(getUnresolvedReviewItems(form.khmdhsDataQualityReview, form)).toHaveLength(0);
+
+    const afterSecond = applyReviewResolution(form, form.khmdhsDataQualityReview, item2, {
+      value: '5.500.000,00',
+      source: KHMDHS_RESOLUTION_SOURCE.USER_MANUAL,
+    });
+    expect(afterSecond.formData.contractAmount).toBe('3.676.368,60');
+    expect(getUnresolvedReviewItems(afterSecond.review, {
+      ...afterSecond.formData,
+      khmdhsDataQualityReview: afterSecond.review,
+    })).toHaveLength(0);
+  });
+
+  test('τίτλος προγραμματικής δεν ζητά δεύτερο ποσό ακόμη χωρίς κατανομή', () => {
+    const item1 = {
+      fieldId: 'contractAmount',
+      contractIndex: 0,
+      contractAdam: '25SYMV016451552',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '3.676.368,60 €',
+      label: 'Ποσό σύμβασης 1 (με ΦΠΑ)',
+    };
+    const item2 = {
+      fieldId: 'contractAmount',
+      contractIndex: 1,
+      contractAdam: '24SYMV014243127',
+      status: KHMDHS_REVIEW_STATUS.NEEDS_REVIEW,
+      displayValue: '169.275,65 €',
+      label: 'Ποσό σύμβασης 2 (με ΦΠΑ)',
+    };
+    const form = {
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '25SYMV016451552',
+      contractAmount: '3.676.368,60',
+      contracts: [],
+      khmdhsAdamChainMeta: {
+        contractSnapshotsByAdam: {
+          '25SYMV016451552': { title: 'Κατασκευή βιοκλιματικού έργου' },
+          '24SYMV014243127': { title: 'ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ' },
+        },
+      },
+      khmdhsDataQualityReview: {
+        items: [item1, item2],
+        resolutions: {
+          'contractAmount::0': {
+            value: '3.676.368,60',
+            source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+          },
+        },
+      },
+    };
+    expect(getUnresolvedReviewItems(form.khmdhsDataQualityReview, form)
+      .filter((item) => item.contractAdam === '24SYMV014243127')).toHaveLength(0);
+  });
 });

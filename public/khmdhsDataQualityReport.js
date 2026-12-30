@@ -664,7 +664,7 @@ function buildSupplementaryItemsFromChainHistory(chainHistory, ctx) {
   return items;
 }
 
-/** Επιλογές χαρακτηρισμού (5 για τον χρήστη) με ετικέτα */
+/** Επιλογές χαρακτηρισμού για τον χρήστη, με ετικέτα */
 function buildChainKindOptions() {
   return USER_CHAIN_KIND_OPTIONS.map((k) => ({
     value: k,

@@ -75,6 +75,13 @@ const ROLE_VISUAL = {
     badgeColor: '#fff',
     selectBorder: '#64748b',
   },
+  [SYMV_CHAIN_ROLE.PROGRAMMATIC]: {
+    border: '#a78bfa',
+    bg: 'linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%)',
+    badgeBg: '#6d28d9',
+    badgeColor: '#fff',
+    selectBorder: '#8b5cf6',
+  },
 };
 
 const Overlay = styled.div`
@@ -486,6 +493,7 @@ const ROLE_OPTIONS = [
   SYMV_CHAIN_ROLE.APE,
   SYMV_CHAIN_ROLE.EXTENSION,
   SYMV_CHAIN_ROLE.INTERMEDIATE,
+  SYMV_CHAIN_ROLE.PROGRAMMATIC,
 ];
 
 const LINK_ROLE_OPTIONS = [
@@ -518,6 +526,9 @@ function dateFieldLabel(role) {
   if (role === SYMV_CHAIN_ROLE.INTERMEDIATE) {
     return 'Ημερομηνία εγγράφου';
   }
+  if (role === SYMV_CHAIN_ROLE.PROGRAMMATIC) {
+    return 'Ημερομηνία προγραμματικής σύμβασης';
+  }
   if (role === SYMV_CHAIN_ROLE.APE) {
     return 'Ημερομηνία ΑΠΕ';
   }
@@ -538,7 +549,9 @@ function amountFieldLabel(role) {
 }
 
 function roleNeedsAmount(role) {
-  return role !== SYMV_CHAIN_ROLE.EXTENSION && role !== SYMV_CHAIN_ROLE.INTERMEDIATE;
+  return role !== SYMV_CHAIN_ROLE.EXTENSION
+    && role !== SYMV_CHAIN_ROLE.INTERMEDIATE
+    && role !== SYMV_CHAIN_ROLE.PROGRAMMATIC;
 }
 
 function roleNeedsCharacterization(role) {
@@ -708,6 +721,8 @@ export default function KhmdhsSymvChainPlannerDialog({
             Χρησιμοποιήστε <strong>«Προβολή εγγράφου»</strong> για να ανοίξετε το PDF πριν αποφασίσετε.
             Για έγγραφα που δεν είναι σύμβαση αλλά ανήκουν στη ροή (π.χ. απόφαση, διακήρυξη), επιλέξτε
             <strong> «Ενδιάμεσος κρίκος»</strong> — η ημερομηνία εγγράφου καθορίζει τη θέση στην αλυσίδα.
+            Για προγραμματική σύμβαση επιλέξτε <strong>«Προγραμματική σύμβαση»</strong> — μένει στην αλυσίδα
+            χωρίς να γίνεται δεύτερη σύμβαση έργου και χωρίς να αλλάζει το ποσό της κάρτας.
             Για ανακεφαλαιωτικό πίνακα εργασιών επιλέξτε <strong>«ΑΠΕ»</strong> — μπαίνει στη ροή χωρίς
             συμπληρωματική γραμμή.
             <br />
@@ -784,7 +799,8 @@ export default function KhmdhsSymvChainPlannerDialog({
                       const newRole = e.target.value;
                       const patch = { role: newRole };
                       if (newRole === SYMV_CHAIN_ROLE.EXTENSION
-                        || newRole === SYMV_CHAIN_ROLE.INTERMEDIATE) {
+                        || newRole === SYMV_CHAIN_ROLE.INTERMEDIATE
+                        || newRole === SYMV_CHAIN_ROLE.PROGRAMMATIC) {
                         patch.amount = '';
                       }
                       if (newRole !== SYMV_CHAIN_ROLE.INTERMEDIATE) {
@@ -825,6 +841,11 @@ export default function KhmdhsSymvChainPlannerDialog({
                       {role === SYMV_CHAIN_ROLE.INTERMEDIATE ? (
                         <FieldHint $muted>
                           Η ημερομηνία εγγράφου καθορίζει τη θέση του κρίκου ανάμεσα στις υπόλοιπες πράξεις της αλυσίδας.
+                        </FieldHint>
+                      ) : null}
+                      {role === SYMV_CHAIN_ROLE.PROGRAMMATIC ? (
+                        <FieldHint $muted>
+                          Η προγραμματική σύμβαση μένει στην αλυσίδα. Δεν ζητείται ποσό σύμβασης έργου.
                         </FieldHint>
                       ) : null}
                     </Field>

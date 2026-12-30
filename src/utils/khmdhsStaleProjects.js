@@ -19,7 +19,7 @@ export function listKhmdhsStaleProjects(projects, maxAgeDays = khmdhsRefresh.KHM
     if (!projectTitle || !subprojectTitle || projectTitle === 'undefined' || subprojectTitle === 'undefined') {
       return;
     }
-    if (khmdhsRefresh.isKhmdhsChainClosedSubproject(project)) return;
+    if (khmdhsRefresh.isKhmdhsRefreshInactiveSubproject(project)) return;
     const seed = khmdhsRefresh.getKhmdhsRefreshSeedAdam(project);
     if (!seed?.adam) return;
     const { ageDays, lastRefreshed } = khmdhsRefresh.getKhmdhsRefreshAge(project);

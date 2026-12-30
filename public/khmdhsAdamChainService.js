@@ -333,13 +333,17 @@ async function rebuildStagesFromPrimaryRequestForSymvSeed(stages, seedNorm) {
     const hasSeed = (newStages.contracts || []).some((m) => normalizeAdam(m.adam) === seed);
     if (!hasSeed) {
       const origMarker = (stages.contracts || []).find((m) => normalizeAdam(m.adam) === seed);
-      newStages = {
-        ...newStages,
-        contracts: [
-          ...(newStages.contracts || []),
-          origMarker || { adam: seed, modified: false, cancelled: false },
-        ],
-      };
+      const seedRecord = await fetchContractRecord(seed);
+      const seedCancelled = !!(origMarker?.cancelled || seedRecord?.cancelled);
+      if (!seedCancelled) {
+        newStages = {
+          ...newStages,
+          contracts: [
+            ...(newStages.contracts || []),
+            origMarker || { adam: seed, modified: false, cancelled: false },
+          ],
+        };
+      }
     }
   }
 
@@ -494,6 +498,28 @@ async function resolveMainContractEntryForSymvSeed(stages, seedNorm, recordsByAd
   const seedMarker = markers.find((m) => normalizeAdam(m.adam) === seed);
   let seedRecord = recordsByAdam?.get(seed);
   if (!seedRecord) seedRecord = await fetchContractRecord(seed);
+
+  if (seedRecord?.cancelled) {
+    const nextAdam = normalizeAdam(seedRecord.nextRefNo);
+    if (nextAdam && nextAdam !== seed) {
+      const nextRecord = recordsByAdam?.get(nextAdam) || await fetchContractRecord(nextAdam);
+      if (nextRecord && !nextRecord.cancelled) return nextAdam;
+    }
+    const prevLive = normalizeAdam(seedRecord.prevReferenceNo);
+    if (prevLive && prevLive !== seed) {
+      const prevRecord = recordsByAdam?.get(prevLive) || await fetchContractRecord(prevLive);
+      if (prevRecord && !prevRecord.cancelled) return prevLive;
+    }
+    const liveSibling = (parallelInfo?.siblingRoots || [])
+      .map((a) => normalizeAdam(a))
+      .find((a) => a && a !== seed);
+    if (liveSibling) return liveSibling;
+    const liveMarker = (stages?.contracts || [])
+      .filter((m) => m && !m.cancelled)
+      .map((m) => normalizeAdam(m.adam))
+      .find((a) => a && a !== seed);
+    if (liveMarker) return liveMarker;
+  }
 
   const seedIsSupplementary = looksLikeSupplementaryContractRecord(seedRecord, {
     modifiedMarker: !!seedMarker?.modified,
@@ -657,6 +683,18 @@ async function resolveContractWalkFromStages(stages, seedType, seedNorm, contrac
       );
       if (seedInChain) {
         contractWalk = withOrphan;
+      } else {
+        const seedRecord = await fetchContractRecord(contractSelectedAdam);
+        const seedMarker = (stages?.contracts || []).find(
+          (m) => normalizeAdam(m.adam) === normalizeAdam(contractSelectedAdam)
+        );
+        if (seedRecord?.cancelled || seedMarker?.cancelled) {
+          contractWalk = {
+            ...withOrphan,
+            selectedAdam: withOrphan.primaryAdam || withOrphan.rootAdam,
+            seedCancelledOrOutsideChain: true,
+          };
+        }
       }
     }
   }
@@ -771,6 +809,8 @@ function chainKindBaseLabel(kind, isRoot) {
     case 'extension': return 'Παράταση';
     case 'modification': return 'Συμπληρωματική σύμβαση';
     case 'republication': return 'Ορθή επανάληψη';
+    case 'ape': return 'ΑΠΕ';
+    case 'programmatic': return 'Προγραμματική σύμβαση';
     case 'other': return 'Άλλο';
     case 'uncertain': return 'Χρειάζεται έλεγχος';
     default: return 'Σχετική πράξη';
@@ -1297,7 +1337,11 @@ async function resolveKhmdhsSupplementaryContract(adamRaw, options = {}) {
     existingChainAdams: options.existingChainAdams || [],
   });
   if (!validation.ok) {
-    return { success: false, error: validation.error };
+    return {
+      success: false,
+      error: validation.error,
+      fallbackToChain: !!validation.fallbackToChain,
+    };
   }
 
   const chainHistoryEntry = buildOrphanSupplementaryHistoryEntry(res.snapshot, adam, options.amountContext);
@@ -1956,7 +2000,11 @@ async function resolveKhmdhsAdamChainInner(seedNorm, opts, abortSignal) {
           payments: [],
         };
       } else {
-        return { success: false, error: chainRes.error || 'Αποτυχία ανάκτησης αλυσίδας ΑΔΑΜ.' };
+        const directRes = await fetchKhmdhsContractByAdam(seedNorm);
+        return {
+          success: false,
+          error: directRes?.error || chainRes.error || 'Αποτυχία ανάκτησης αλυσίδας ΑΔΑΜ.',
+        };
       }
     } else if (seedType === 'PAY') {
       // Fallback: άμεση ανάκτηση εντάλματος όταν η αλυσίδα αποτύχει
@@ -2003,7 +2051,15 @@ async function resolveKhmdhsAdamChainInner(seedNorm, opts, abortSignal) {
         };
       }
     } else {
-      return { success: false, error: chainRes.error || 'Αποτυχία ανάκτησης αλυσίδας ΑΔΑΜ.' };
+      let probeError = '';
+      if (seedType === 'PROC') {
+        const noticeRes = await fetchKhmdhsNoticeByAdam(seedNorm);
+        probeError = noticeRes?.error || '';
+      } else if (seedType === 'AWRD') {
+        const auctionRes = await fetchKhmdhsAuctionByAdam(seedNorm);
+        probeError = auctionRes?.error || '';
+      }
+      return { success: false, error: probeError || chainRes.error || 'Αποτυχία ανάκτησης αλυσίδας ΑΔΑΜ.' };
     }
   } else {
     const parsed = parseChainLists(chainRes.adamChain);
@@ -2089,6 +2145,11 @@ async function resolveKhmdhsAdamChainInner(seedNorm, opts, abortSignal) {
   );
   if (contractRes?.error) warnings.push(contractRes.error);
   contractWalk = contractRes?.walk || null;
+  if (contractWalk?.seedCancelledOrOutsideChain) {
+    warnings.push(
+      `Ο ΑΔΑΜ ${seedNorm} είναι ακυρωμένος ή εκτός της ενεργής αλυσίδας — ανακτήθηκε η ισχύουσα σύμβαση ${contractWalk.primaryAdam || contractWalk.rootAdam}.`
+    );
+  }
   let parallelContractInfo = contractRes?.parallelInfo || null;
 
   let auction = await resolveAuctionAdam(
@@ -2264,6 +2325,15 @@ async function resolveKhmdhsAdamChainInner(seedNorm, opts, abortSignal) {
     }
   }
 
+  if (
+    contractWalk?.seedCancelledOrOutsideChain
+    && !warnings.some((w) => String(w).includes('είναι ακυρωμένος ή εκτός της ενεργής αλυσίδας'))
+  ) {
+    warnings.push(
+      `Ο ΑΔΑΜ ${seedNorm} είναι ακυρωμένος ή εκτός της ενεργής αλυσίδας — ανακτήθηκε η ισχύουσα σύμβαση ${contractWalk.primaryAdam || contractWalk.rootAdam}.`
+    );
+  }
+
   // Σύνολο γνωστών ΑΔΑΜ συμβάσεων — χρησιμοποιείται για φιλτράρισμα άσχετων ενταλμάτων
   // Συμπεριλαμβάνουμε και τροποποιήσεις/παρατάσεις από chain walk
   const knownContractAdams = new Set(
@@ -2404,7 +2474,7 @@ async function resolveKhmdhsAdamChainInner(seedNorm, opts, abortSignal) {
     && parallelContractSiblings.length <= 1
   ) {
     warnings.push(
-      'Στην αλυσίδα εμφανίζονται πράξεις SYMV που δεν είναι συμβάσεις (π.χ. διακήρυξη ή απόφαση). Επιλέξτε ποιες καταχωρείτε στο υποέργο.'
+      'Στην αλυσίδα εμφανίζονται πράξεις SYMV που δεν είναι συμβάσεις έργου (π.χ. προγραμματική σύμβαση, διακήρυξη ή απόφαση). Επιλέξτε ποιες καταχωρείτε στο υποέργο.'
     );
   }
 

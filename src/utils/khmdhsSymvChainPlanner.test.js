@@ -77,6 +77,75 @@ describe('khmdhsSymvChainPlanner', () => {
     ]);
   });
 
+  it('προτείνει προγραμματική σύμβαση από τον τίτλο και δεν την κάνει παράλληλη', () => {
+    const chainRes = {
+      success: true,
+      contract: {
+        adam: '25SYMV016451552',
+        snapshot: { title: 'Κατασκευή βιοκλιματικού έργου', referenceNumber: '25SYMV016451552' },
+      },
+      contractChainHistory: [
+        { adam: '25SYMV016451552', isRoot: true, title: 'Κατασκευή βιοκλιματικού έργου' },
+        { adam: '24SYMV014243127', title: 'ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ' },
+      ],
+      chainMeta: {
+        contractRootAdam: '25SYMV016451552',
+        linkedAdams: { contracts: ['25SYMV016451552', '24SYMV014243127'] },
+        parallelContractCandidates: ['25SYMV016451552', '24SYMV014243127'],
+        parallelContracts: ['25SYMV016451552'],
+        contractSnapshotsByAdam: {
+          '25SYMV016451552': {
+            title: 'Κατασκευή βιοκλιματικού έργου',
+            contractSignedDate: '2025-03-11',
+            anadoxosName: 'ΜΑΡΜΙΔΟΜΗ Α.Ε.',
+            contractBudget: 2964813.39,
+          },
+          '24SYMV014243127': {
+            title: 'ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ',
+            contractSignedDate: '2023-11-30',
+            contractBudget: 5500000,
+          },
+        },
+      },
+    };
+    const docs = collectSymvChainDocuments(chainRes);
+    expect(docs.map((d) => d.adam).sort()).toEqual(['24SYMV014243127', '25SYMV016451552']);
+    const programmatic = docs.find((d) => d.adam === '24SYMV014243127');
+    expect(inferDefaultSymvRole(programmatic, chainRes)).toBe(SYMV_CHAIN_ROLE.PROGRAMMATIC);
+    const plan = buildDefaultSymvChainPlan(chainRes);
+    const byAdam = Object.fromEntries(plan.items.map((i) => [i.adam, i.role]));
+    expect(byAdam['25SYMV016451552']).toBe(SYMV_CHAIN_ROLE.MAIN);
+    expect(byAdam['24SYMV014243127']).toBe(SYMV_CHAIN_ROLE.PROGRAMMATIC);
+    expect(plan.items.find((i) => i.adam === '24SYMV014243127').amount).toBe('');
+
+    const upgraded = mergeExistingSymvPlanOntoChain({
+      items: [
+        { adam: '25SYMV016451552', role: SYMV_CHAIN_ROLE.MAIN, amount: '3.676.368,60', date: '2025-03-11' },
+        { adam: '24SYMV014243127', role: SYMV_CHAIN_ROLE.INTERMEDIATE, label: 'ΠΡΟΓΡΑΜΜΑΤΙΚΗ ΣΥΜΒΑΣΗ', date: '2023-11-30' },
+      ],
+    }, chainRes);
+    expect(upgraded.items.find((i) => i.adam === '24SYMV014243127').role).toBe(SYMV_CHAIN_ROLE.PROGRAMMATIC);
+
+    plan.items = plan.items.map((item) => (
+      item.role === SYMV_CHAIN_ROLE.PROGRAMMATIC && !item.date
+        ? { ...item, date: '2023-11-30' }
+        : item
+    ));
+    expect(validateSymvChainPlan(plan).ok).toBe(true);
+    const { form } = applySymvChainPlanToForm(
+      { implementationForm: 'Μια Σύμβαση', projectStatus: 'Σε εκτέλεση' },
+      chainRes,
+      plan,
+      { seedAdam: '25SYMV016451552' }
+    );
+    expect(form.implementationForm).toBe('Μια Σύμβαση');
+    expect(form.khmdhsAdam).toBe('25SYMV016451552');
+    expect((form.contracts || []).length).toBe(0);
+    const hist = form.khmdhsContractChainHistory.find((h) => h.adam === '24SYMV014243127');
+    expect(hist.label).toBe('Προγραμματική σύμβαση');
+    expect(hist.kind).toBe('programmatic');
+  });
+
   it('defaults root to main and non-contract siblings to intermediate', () => {
     const plan = buildDefaultSymvChainPlan(pezonChainRes);
     const byAdam = Object.fromEntries(plan.items.map((i) => [i.adam, i.role]));
@@ -491,5 +560,15 @@ describe('khmdhsSymvChainPlanner', () => {
     expect(reusable).not.toBeNull();
     expect(reusable.items.find((i) => i.adam === '25SYMV088888888')?.role).toBe(SYMV_CHAIN_ROLE.SKIP);
     expect(needsSymvPlannerAfterKhmdhsRefresh(existingPlan, refreshRes)).toBe(false);
+  });
+
+  it('card refresh asks for characterization when 2+ SYMV exist and no plan is saved', () => {
+    const refreshRes = {
+      success: true,
+      usesStitchPlan: false,
+      chainRes: pezonChainRes,
+    };
+    expect(needsSymvPlannerAfterKhmdhsRefresh(null, refreshRes)).toBe(true);
+    expect(needsSymvPlannerAfterKhmdhsRefresh({ items: [] }, refreshRes)).toBe(true);
   });
 });

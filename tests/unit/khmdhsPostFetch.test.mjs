@@ -114,7 +114,7 @@ test('επιστροφή / αργότερα / αποτυχία / συγχώνε�
 
 test('χαρακτηρισμός: επιλογές χρήστη και υποχρεωτικά πεδία', () => {
   assert.deepEqual(pf.USER_CHAIN_KIND_SELECT_VALUES, [
-    'modification', 'extension', 'republication', 'ape', 'other',
+    'modification', 'extension', 'republication', 'ape', 'programmatic', 'other',
   ]);
   assert.equal(pf.shouldShowCharacterizationCard({ isRoot: true }), false);
   assert.equal(pf.validateChainKindDraft({}).ok, false);
@@ -135,6 +135,7 @@ test('χαρακτηρισμός: επιλογές χρήστη και υποχ�
     correctsAdam: '24SYMV1',
   }).message, 'Επιλέξτε τι αντικαθιστά στην κάρτα (ποσό ή ημερομηνίες).');
   assert.equal(pf.validateChainKindDraft({ kind: 'other' }).ok, true);
+  assert.equal(pf.validateChainKindDraft({ kind: 'programmatic' }).ok, true);
   assert.equal(pf.validateChainKindDraft({ kind: 'ape' }).ok, true);
   assert.equal(pf.canSaveKindCard('ape', { ok: true }), true);
   const apeOpts = pf.buildChainKindSelectOptions();

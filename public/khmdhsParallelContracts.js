@@ -17,10 +17,15 @@ function contractSignedDateKey(record) {
 }
 
 /** Πραγματική σύμβαση (όχι διακήρυξη / απόφαση που καταχωρήθηκε ως SYMV). */
+function isProgrammaticContractTitle(title) {
+  return String(title || '').toLocaleLowerCase('el-GR').includes('προγραμματικ');
+}
+
 function isSubstantiveContractSymvRecord(record) {
   if (!record || typeof record !== 'object') return true;
   const title = String(record.title || '').trim();
   if (!title) return true;
+  if (isProgrammaticContractTitle(title)) return false;
   if (RE_NON_CONTRACT_SYMV_TITLE.test(title)) return false;
   return true;
 }
@@ -41,6 +46,16 @@ function looksLikeSupplementaryContractRecord(record, { modifiedMarker = false }
   if (RE_SUPPLEMENTARY_TITLE.test(title)) return true;
   if (modifiedMarker) return true;
   return false;
+}
+
+/**
+ * Νέο SYMV σε κάρτα με κύρια σύμβαση: συμπληρωματική μόνο αν το έγγραφο
+ * μοιάζει με τροποποίηση. Η έλλειψη ανάθεσης από μόνη της δεν αρκεί —
+ * υπάρχουν και ανεξάρτητες συμβάσεις χωρίς ανάθεση, που πάνε σε κανονική ανάκτηση.
+ */
+function isOrphanSupplementaryAddCandidate(record) {
+  if (!record || typeof record !== 'object') return false;
+  return looksLikeSupplementaryContractRecord(record, { modifiedMarker: !!record._khmdhsModified });
 }
 
 /**
@@ -168,7 +183,30 @@ function validateOrphanSupplementaryCandidate(record, adam, options = {}) {
     }
     return {
       ok: false,
+      fallbackToChain: true,
       error: 'Αυτός είναι ξεχωριστή παράλληλη σύμβαση στην ίδια ανάθεση — όχι συμπληρωματική της κύριας. Χρησιμοποιήστε «Πολλές Συμβάσεις» ή δώστε τον ΑΔΑΜ της σωστής σύμβασης.',
+    };
+  }
+
+  if (!isOrphanSupplementaryAddCandidate(record)) {
+    return {
+      ok: false,
+      fallbackToChain: true,
+      error: 'Ο κωδικός ανήκει σε ξεχωριστή σύμβαση, όχι σε συμπληρωματική της υπάρχουσας. Θα γίνει κανονική ανάκτηση αλυσίδας.',
+    };
+  }
+
+  if (
+    primary
+    && auctionRef
+    && primaryAuctionRef
+    && auctionRef !== primaryAuctionRef
+    && !looksLikeSupplementaryContractRecord(record)
+  ) {
+    return {
+      ok: false,
+      fallbackToChain: true,
+      error: 'Ο κωδικός ανήκει σε άλλη ανάθεση — όχι σε συμπληρωματική της υπάρχουσας σύμβασης.',
     };
   }
 
@@ -181,6 +219,7 @@ module.exports = {
   isSubstantiveContractSymvRecord,
   filterSubstantiveParallelSiblings,
   looksLikeSupplementaryContractRecord,
+  isOrphanSupplementaryAddCandidate,
   filterSupplementaryFromParallelRoots,
   detectParallelContractSiblings,
   pickContractAdamAmongSiblings,
