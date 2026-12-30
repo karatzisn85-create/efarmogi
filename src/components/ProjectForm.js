@@ -3112,9 +3112,18 @@ function ProjectForm({
           ),
         }
         : sanitizedLoadedForm;
-      setFormData(withSymvDqr);
-      savedFormFingerprintRef.current = buildProjectFormFingerprint(withSymvDqr, { selectedFilesCount: 0 });
-      queueContractExpiryPrompt(withSymvDqr);
+      const reconciledLoadedForm = withSymvDqr.khmdhsDataQualityReview
+        ? {
+          ...withSymvDqr,
+          khmdhsDataQualityReview: reconcileReviewState(
+            withSymvDqr.khmdhsDataQualityReview,
+            withSymvDqr
+          ),
+        }
+        : withSymvDqr;
+      setFormData(reconciledLoadedForm);
+      savedFormFingerprintRef.current = buildProjectFormFingerprint(reconciledLoadedForm, { selectedFilesCount: 0 });
+      queueContractExpiryPrompt(reconciledLoadedForm);
       setManualPhaseBaseline(serializePhaseASnapshot(pickPhaseASnapshot(
         sanitizeLegacyApeCommentsPollution({
         ...editingProject,
@@ -4816,7 +4825,7 @@ function ProjectForm({
             // ακόμα κι αν η αλυσίδα έχει νέα ΑΔΑΜ.
             existingPlan: fetchFormData.khmdhsSymvChainPlan?.items?.length
               ? (
-                mergeExistingSymvPlanOntoChain(fetchFormData.khmdhsSymvChainPlan, res)
+                mergeExistingSymvPlanOntoChain(fetchFormData.khmdhsSymvChainPlan, res, fetchFormData)
               )
               : null,
             fetchOptions: {

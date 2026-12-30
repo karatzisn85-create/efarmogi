@@ -227,10 +227,19 @@ describe('isKhmdhsCharacterizationPending', () => {
     expect(isKhmdhsCharacterizationPending({ khmdhsLastRefreshFindings: flagged })).toBe(true);
   });
 
-  it('κλείνει όταν οριστεί κατανομή SYMV', () => {
+  it('μένει ανοιχτό όταν υπάρχει μόνο παλιότερη κατανομή', () => {
+    expect(isKhmdhsCharacterizationPending({
+      khmdhsSymvChainPlan: { items: [{ adam: '24SYMV000000001' }], createdAt: '2026-11-12T07:05:07.964Z' },
+      khmdhsSymvPlanAppliedAt: '2026-11-12T07:05:07.964Z',
+      khmdhsLastRefreshFindings: { ...flagged, at: '2026-12-30T15:15:28.673Z' },
+    })).toBe(true);
+  });
+
+  it('κλείνει όταν η κατανομή εφαρμόστηκε μετά το εύρημα', () => {
     expect(isKhmdhsCharacterizationPending({
       khmdhsSymvChainPlan: { items: [{ adam: '24SYMV000000001' }] },
-      khmdhsLastRefreshFindings: flagged,
+      khmdhsSymvPlanAppliedAt: '2026-12-30T16:00:00.000Z',
+      khmdhsLastRefreshFindings: { ...flagged, at: '2026-12-30T15:15:28.673Z' },
     })).toBe(false);
   });
 
@@ -399,13 +408,63 @@ describe('syncBatchReportWithProjects', () => {
     const project = {
       subprojectId: 'sp2',
       khmdhsSymvChainPlan: { items: [{ adam: '24SYMV000000001' }] },
-      khmdhsLastRefreshFindings: flagged,
+      khmdhsSymvPlanAppliedAt: '2026-12-30T16:00:00.000Z',
+      khmdhsLastRefreshFindings: { ...flagged, at: '2026-12-30T15:15:28.673Z' },
     };
 
     const { results: synced, cleared } = syncBatchReportWithProjects(results, [project]);
     expect(cleared).toEqual([{ id: 'sp2', label: 'Υποέργο Β', kind: 'characterize' }]);
     expect(synced.items[0].status).toBe('resolved');
     expect(synced.needsIntervention).toBe(0);
+  });
+
+  it('δεν κλείνει intervened όταν η κατανομή είναι παλιότερη από το νέο εύρημα', () => {
+    const flagged = buildKhmdhsRefreshFindings({
+      outcome: KHMDHS_FINDING_OUTCOME.INTERVENED,
+      at: '2026-12-30T15:15:28.673Z',
+      actions: [buildKhmdhsFindingAction(KHMDHS_FINDING_ACTION.CHARACTERIZE_SYMV)],
+    });
+    const results = {
+      refreshed: 0,
+      needsIntervention: 1,
+      failed: 0,
+      skipped: 0,
+      interventionItems: [{ id: 'sp2', label: 'Υποέργο Β' }],
+      items: [{ status: 'intervened', id: 'sp2', label: 'Υποέργο Β' }],
+    };
+    const project = {
+      subprojectId: 'sp2',
+      khmdhsSymvChainPlan: { items: [{ adam: '24SYMV000000001' }] },
+      khmdhsSymvPlanAppliedAt: '2026-11-12T07:05:07.964Z',
+      khmdhsLastRefreshFindings: flagged,
+    };
+    const { results: synced, cleared } = syncBatchReportWithProjects(results, [project]);
+    expect(cleared).toEqual([]);
+    expect(synced.items[0].status).toBe('intervened');
+  });
+
+  it('ξανανοίγει χαρακτηρισμό που έκλεισε ενώ το εύρημα μένει ανοιχτό', () => {
+    const flagged = buildKhmdhsRefreshFindings({
+      outcome: KHMDHS_FINDING_OUTCOME.INTERVENED,
+      at: '2026-12-30T15:15:28.673Z',
+      actions: [buildKhmdhsFindingAction(KHMDHS_FINDING_ACTION.CHARACTERIZE_SYMV)],
+    });
+    const results = {
+      refreshed: 0,
+      needsIntervention: 0,
+      failed: 0,
+      skipped: 0,
+      interventionItems: [],
+      items: [{ status: 'resolved', id: 'sp2', label: 'Υποέργο Β' }],
+    };
+    const { results: synced } = syncBatchReportWithProjects(results, [{
+      subprojectId: 'sp2',
+      khmdhsSymvChainPlan: { items: [{ adam: '24SYMV000000001' }] },
+      khmdhsSymvPlanAppliedAt: '2026-11-12T07:05:07.964Z',
+      khmdhsLastRefreshFindings: flagged,
+    }]);
+    expect(synced.items[0].status).toBe('intervened');
+    expect(synced.interventionItems).toEqual([{ id: 'sp2', label: 'Υποέργο Β' }]);
   });
 
   it('δεν κλείνει intervened όταν λείπουν ευρήματα από τη μνήμη', () => {

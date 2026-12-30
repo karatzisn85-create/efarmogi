@@ -122,7 +122,7 @@ describe('mergeSymvChainPlanIntoDataQualityReview', () => {
     };
 
     const merged = mergeSymvChainPlanIntoDataQualityReview(review, plan, form);
-    expect(merged.resolutions['contractAmount::1']?.value).toBe('—');
+    expect(merged.resolutions['contractAmount::24SYMV014243127']?.value).toBe('—');
     expect(getUnresolvedReviewItems(merged, { ...form, khmdhsDataQualityReview: merged })
       .filter((item) => item.fieldId === 'contractAmount' && item.contractIndex === 1)).toHaveLength(0);
   });
@@ -165,7 +165,7 @@ describe('mergeSymvChainPlanIntoDataQualityReview', () => {
     };
 
     const merged = mergeSymvChainPlanIntoDataQualityReview(review, plan, form);
-    expect(merged.resolutions['contractAmount::1']?.value).toBe('—');
+    expect(merged.resolutions['contractAmount::24SYMV014243127']?.value).toBe('—');
     expect(merged.resolutions['chainKindReview::24SYMV014243127']?.value).toBe('programmatic');
     expect(getUnresolvedReviewItems(merged, { ...form, khmdhsDataQualityReview: merged })
       .filter((item) => item.fieldId === 'contractAmount' && item.contractIndex === 1)).toHaveLength(0);

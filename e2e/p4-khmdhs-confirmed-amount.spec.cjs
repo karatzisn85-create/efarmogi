@@ -73,7 +73,10 @@ function queueCase(app, { suppressed }) {
 
 function expectAmountStillConfirmed(saved, step) {
   expect(String(saved?.contractAmount || ''), step).toMatch(AMOUNT);
-  const resolution = saved?.khmdhsDataQualityReview?.resolutions?.['contractAmount::shared'];
+  const resolutions = saved?.khmdhsDataQualityReview?.resolutions || {};
+  const resolution = resolutions['contractAmount::shared']
+    || resolutions[`contractAmount::${ADAM}`]
+    || resolutions['contractAmount::0'];
   expect(String(resolution?.value || ''), step).toMatch(AMOUNT);
   expect(saved?.khmdhsUserEdits?.fieldOverrides?.contractAmount, step).toBeFalsy();
 }

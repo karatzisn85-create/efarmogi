@@ -368,11 +368,11 @@ export function mergeExistingSymvPlanOntoChain(existingPlan, chainRes, project =
     return { ...item, role: SYMV_CHAIN_ROLE.PARALLEL };
   });
 
-  return {
+  return applyKnownUserChainKinds({
     items: normalized,
     createdAt: existingPlan.createdAt || base.createdAt,
     updatedAt: new Date().toISOString(),
-  };
+  }, existingPlan, project);
 }
 
 /** ΑΔΑΜ συμβάσεων που ήδη υπάρχουν στην κάρτα (κύριες + συμπληρωματικές). */
@@ -421,6 +421,96 @@ function collectKnownPlanAdams(knownAdams, form) {
   return out;
 }
 
+function collectFormChainHistories(form) {
+  const rows = [];
+  if (Array.isArray(form?.khmdhsContractChainHistory)) rows.push(...form.khmdhsContractChainHistory);
+  (Array.isArray(form?.contracts) ? form.contracts : []).forEach((contract) => {
+    if (Array.isArray(contract?.khmdhsContractChainHistory)) rows.push(...contract.khmdhsContractChainHistory);
+  });
+  return rows;
+}
+
+/** Χαρακτηρισμός που έδωσε ήδη ο χρήστης για ένα ΑΔΑΜ, από τον έλεγχο ή από το ιστορικό. */
+function readKnownUserChainKind(form, adam) {
+  const n = normalizeAdam(adam);
+  if (!n || !form) return { kind: '', note: '' };
+
+  const resolutions = form.khmdhsDataQualityReview?.resolutions || {};
+  for (const [key, resolution] of Object.entries(resolutions)) {
+    if (!String(key).startsWith('chainKindReview::')) continue;
+    if (normalizeAdam(key.slice('chainKindReview::'.length)) !== n) continue;
+    const kind = String(resolution?.value || '').trim();
+    if (kind && kind !== 'uncertain') {
+      return { kind, note: String(resolution?.note || '') };
+    }
+  }
+
+  const hit = collectFormChainHistories(form).find((entry) => normalizeAdam(entry?.adam) === n);
+  const userKind = String(hit?.userKind || '').trim();
+  if (userKind && userKind !== 'uncertain') {
+    return { kind: userKind, note: String(hit?.kindNote || '') };
+  }
+  return { kind: '', note: '' };
+}
+
+function symvRoleFromKnownChainKind(kind, note, merged) {
+  switch (kind) {
+    case 'extension':
+      return SYMV_CHAIN_ROLE.EXTENSION;
+    case 'modification':
+      return SYMV_CHAIN_ROLE.SUPPLEMENTARY;
+    case 'ape':
+      return SYMV_CHAIN_ROLE.APE;
+    case 'programmatic':
+      return SYMV_CHAIN_ROLE.PROGRAMMATIC;
+    case 'republication':
+      return SYMV_CHAIN_ROLE.SKIP;
+    case 'other':
+      return String(note || '').includes('Αποκλείστηκε')
+        ? SYMV_CHAIN_ROLE.SKIP
+        : SYMV_CHAIN_ROLE.INTERMEDIATE;
+    case 'contract': {
+      const hasMain = (merged?.items || []).some((item) => item.role === SYMV_CHAIN_ROLE.MAIN);
+      return hasMain ? SYMV_CHAIN_ROLE.PARALLEL : SYMV_CHAIN_ROLE.MAIN;
+    }
+    default:
+      return '';
+  }
+}
+
+/**
+ * Νέο έγγραφο που ο χρήστης έχει ήδη χαρακτηρίσει δεν ξαναρωτιέται.
+ * Ο ρόλος της προηγούμενης επιλογής μπαίνει στο συγχωνευμένο σχέδιο.
+ */
+function applyKnownUserChainKinds(merged, existingPlan, form) {
+  if (!merged?.items?.length || !form) return merged;
+  const prevAdams = new Set(
+    (existingPlan?.items || []).map((item) => normalizeAdam(item?.adam)).filter(Boolean)
+  );
+  const items = merged.items.map((item) => {
+    const adam = normalizeAdam(item?.adam);
+    if (!adam || prevAdams.has(adam)) return item;
+    const known = readKnownUserChainKind(form, adam);
+    const role = symvRoleFromKnownChainKind(known.kind, known.note, merged);
+    if (!role) return item;
+    const clearAmount = role === SYMV_CHAIN_ROLE.SKIP
+      || role === SYMV_CHAIN_ROLE.EXTENSION
+      || role === SYMV_CHAIN_ROLE.INTERMEDIATE
+      || role === SYMV_CHAIN_ROLE.PROGRAMMATIC;
+    return {
+      ...item,
+      role,
+      amount: clearAmount ? '' : item.amount,
+    };
+  });
+  return { ...merged, items };
+}
+
+function knownUserChainKindSettlesDoc(form, adam, merged) {
+  const known = readKnownUserChainKind(form, adam);
+  return !!symvRoleFromKnownChainKind(known.kind, known.note, merged);
+}
+
 /**
  * Σχέδιο έτοιμο για αυτόματη εφαρμογή μετά ανανέωση:
  * - ακριβές ταίριασμα, ή
@@ -431,7 +521,11 @@ export function resolveReusableSymvChainPlan(existingPlan, chainRes, { knownAdam
   if (!existingPlan?.items?.length || !chainRes?.success) return null;
   if (symvPlanMatchesChain(existingPlan, chainRes, form)) return existingPlan;
 
-  const merged = mergeExistingSymvPlanOntoChain(existingPlan, chainRes, form);
+  const merged = applyKnownUserChainKinds(
+    mergeExistingSymvPlanOntoChain(existingPlan, chainRes, form),
+    existingPlan,
+    form
+  );
   const prevAdams = new Set(
     existingPlan.items.map((i) => normalizeAdam(i.adam)).filter(Boolean)
   );
@@ -440,6 +534,7 @@ export function resolveReusableSymvChainPlan(existingPlan, chainRes, { knownAdam
   const newDocsNeedUser = docs.some((doc) => {
     const adam = normalizeAdam(doc.adam);
     if (!adam || prevAdams.has(adam) || placed.has(adam)) return false;
+    if (knownUserChainKindSettlesDoc(form, adam, merged)) return false;
     const item = merged.items.find((i) => normalizeAdam(i.adam) === adam);
     return item && item.role !== SYMV_CHAIN_ROLE.SKIP;
   });

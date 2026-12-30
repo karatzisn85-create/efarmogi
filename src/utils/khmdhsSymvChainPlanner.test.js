@@ -482,6 +482,96 @@ describe('khmdhsSymvChainPlanner', () => {
     expect(needsSymvPlannerAfterKhmdhsRefresh(existingPlan, refreshRes)).toBe(false);
   });
 
+  it('card refresh reuses plan when a later extension was already characterized', () => {
+    const existingPlan = {
+      items: [
+        { adam: '23SYMV013398101', role: SYMV_CHAIN_ROLE.MAIN, date: '2023-01-10', amount: '100' },
+        { adam: '26SYMV019293499', role: SYMV_CHAIN_ROLE.EXTENSION, date: '2026-09-30', amount: '' },
+      ],
+    };
+    const form = {
+      implementationForm: 'Μια Σύμβαση',
+      khmdhsAdam: '23SYMV013398101',
+      supplementaryContracts: [{ khmdhsAdam: '26SYMV019293499' }],
+      khmdhsContractChainHistory: [
+        { adam: '23SYMV013398101', kind: 'contract' },
+        { adam: '26SYMV019293499', kind: 'extension', userKind: 'extension' },
+        { adam: '26SYMV020177928', kind: 'extension', userKind: 'extension' },
+      ],
+      khmdhsDataQualityReview: {
+        resolutions: {
+          'chainKindReview::26SYMV020177928': { value: 'extension' },
+        },
+      },
+    };
+    const refreshRes = {
+      success: true,
+      usesStitchPlan: false,
+      chainRes: {
+        success: true,
+        contract: { adam: '23SYMV013398101', snapshot: { referenceNumber: '23SYMV013398101' } },
+        contractChainHistory: [
+          { adam: '23SYMV013398101', isRoot: true, label: 'Αρχική σύμβαση' },
+          { adam: '26SYMV019293499', label: 'Παράταση' },
+          { adam: '26SYMV020177928', label: 'Παράταση' },
+        ],
+        chainMeta: {
+          contractRootAdam: '23SYMV013398101',
+          contractSnapshotsByAdam: {
+            '23SYMV013398101': { title: 'ΚΑΤΑΣΚΕΥΗ', referenceNumber: '23SYMV013398101', contractSignedDate: '2023-01-10' },
+            '26SYMV019293499': { title: 'ΠΑΡΑΤΑΣΗ', referenceNumber: '26SYMV019293499', contractSignedDate: '2026-09-30' },
+            '26SYMV020177928': { title: 'ΠΑΡΑΤΑΣΗ', referenceNumber: '26SYMV020177928', contractSignedDate: '2027-03-31' },
+          },
+        },
+      },
+    };
+    expect(resolveReusablePlanForKhmdhsRefresh(existingPlan, refreshRes)).toBeNull();
+    const reusable = resolveReusablePlanForKhmdhsRefresh(existingPlan, refreshRes, { form });
+    expect(reusable).not.toBeNull();
+    expect(reusable.items.find((i) => i.adam === '26SYMV020177928')?.role).toBe(SYMV_CHAIN_ROLE.EXTENSION);
+    expect(needsSymvPlannerAfterKhmdhsRefresh(existingPlan, refreshRes, { form })).toBe(false);
+  });
+
+  it('planner draft keeps a later extension the user already characterized', () => {
+    const existingPlan = {
+      items: [
+        { adam: '23SYMV013398101', role: SYMV_CHAIN_ROLE.MAIN, date: '2023-01-10', amount: '100' },
+      ],
+    };
+    const form = {
+      khmdhsAdam: '23SYMV013398101',
+      khmdhsDataQualityReview: {
+        resolutions: {
+          'chainKindReview::26SYMV020177928': { value: 'extension' },
+        },
+      },
+    };
+    const chainRes = {
+      success: true,
+      contract: { adam: '23SYMV013398101', snapshot: { referenceNumber: '23SYMV013398101' } },
+      contractChainHistory: [
+        { adam: '23SYMV013398101', isRoot: true, label: 'Αρχική σύμβαση' },
+        { adam: '26SYMV020177928', label: 'Σύμβαση 2' },
+        { adam: '25SYMV077777777', label: 'Συμπληρωματική σύμβαση' },
+      ],
+      chainMeta: {
+        contractRootAdam: '23SYMV013398101',
+        contractSnapshotsByAdam: {
+          '23SYMV013398101': { title: 'ΚΑΤΑΣΚΕΥΗ', referenceNumber: '23SYMV013398101' },
+          '26SYMV020177928': { title: 'ΚΑΤΑΣΚΕΥΗ', referenceNumber: '26SYMV020177928' },
+          '25SYMV077777777': { title: 'ΣΥΜΠΛΗΡΩΜΑΤΙΚΗ ΣΥΜΒΑΣΗ', referenceNumber: '25SYMV077777777' },
+        },
+      },
+    };
+    const draft = mergeExistingSymvPlanOntoChain(existingPlan, chainRes, form);
+    expect(draft.items.find((i) => i.adam === '26SYMV020177928')?.role).toBe(SYMV_CHAIN_ROLE.EXTENSION);
+    expect(resolveReusablePlanForKhmdhsRefresh(existingPlan, {
+      success: true,
+      usesStitchPlan: false,
+      chainRes,
+    }, { form })).toBeNull();
+  });
+
   it('card refresh still asks when a new real contract appears', () => {
     const existingPlan = {
       items: [

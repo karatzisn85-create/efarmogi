@@ -42,6 +42,11 @@ test('P4-05 κλειδωμένο δεν ανανεώνεται και παραλ
   await card(window, 'sub-bridge').click();
   await window.getByTestId('read-panel').waitFor();
   await expect(window.getByTestId('btn-edit')).toBeDisabled();
+  const elig = await window.evaluate(async () => {
+    return window.electronAPI.invoke('batch-khmdhs-refresh-eligible', { actingUsername: 'e2eadmin' });
+  });
+  expect((elig?.eligible || []).map((x) => x.id)).not.toContain('sub-lights');
+  expect((elig?.skipped || []).some((x) => x.id === 'sub-lights' && x.reason === 'Κλειδωμένο')).toBe(true);
 });
 
 test('P4-06 μαζική ανανέωση μόνο στον διαχειριστή', async ({ app }) => {

@@ -22,6 +22,7 @@ import {
   parseReviewDisplayValue,
   buildReviewItemCollapsedView,
   getResolutionConflict,
+  getReviewResolution,
   formatResolutionSourceLabel,
   formatResolutionDate,
   getReviewItemUserGuide,
@@ -2244,7 +2245,7 @@ function PaymentClassificationCard({
 
 function PaymentClassificationResolvedCard({ item, review, formData, onRevoke }) {
   const key = reviewItemKey(item);
-  const resolution = review?.resolutions?.[key];
+  const resolution = getReviewResolution(review, item);
   const roles = mergePaymentRolesFromProject(formData, review, item);
   const labels = mergePaymentLabelsFromProject(formData, review, item);
   const amounts = mergePaymentAmountsFromProject(formData, review, item);
@@ -2476,7 +2477,7 @@ function ActionReviewCard({ item, formData, review, onResolve, stepIndex = null,
 
 function ResolvedReviewCard({ item, review, formData, onResolve, onRevoke }) {
   const key = reviewItemKey(item);
-  const resolution = review?.resolutions?.[key];
+  const resolution = getReviewResolution(review, item);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => getFormValueForReviewItem(formData, item));
   const conflict = getResolutionConflict(review, item);

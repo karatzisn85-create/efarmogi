@@ -193,6 +193,8 @@ export function migrateKhmdhsMultiToSingleForm(prev) {
         return item;
       });
     let review = { ...prev.khmdhsDataQualityReview, items };
+    const firstAdam = String(first?.khmdhsAdam || '').trim().toUpperCase().replace(/\*+$/, '');
+    if (firstAdam) review = rekeyReviewResolutions(review, firstAdam, 'shared');
     review = rekeyReviewResolutions(review, '0', 'shared');
     next.khmdhsDataQualityReview = review;
   }
@@ -211,6 +213,8 @@ export function reviewItemKeyForMigration(item) {
   if (!item?.fieldId) return '';
   if (item.chainAdam) return `${item.fieldId}::${item.chainAdam}`;
   if (item.supplementaryIndex != null) return `${item.fieldId}::supp::${item.supplementaryIndex}`;
+  const adam = String(item.contractAdam || '').trim().toUpperCase().replace(/\*+$/, '');
+  if (adam && CONTRACT_SCOPED_FIELDS.has(item.fieldId)) return `${item.fieldId}::${adam}`;
   const idx = item.contractIndex != null ? String(item.contractIndex) : 'shared';
   return `${item.fieldId}::${idx}`;
 }
@@ -256,6 +260,8 @@ export function purgeKhmdhsDataAfterContractRemoval(form, removedIndex) {
 
     const remapKey = (key) => {
       if (!key || typeof key !== 'string') return key;
+      const adamSuffix = key.includes('::') ? key.slice(key.indexOf('::') + 2) : '';
+      if (adamSuffix && removedAdams.has(adamSuffix)) return null;
       const m = /^(.+)::(\d+)$/.exec(key);
       if (!m) return key;
       const n = Number(m[2]);

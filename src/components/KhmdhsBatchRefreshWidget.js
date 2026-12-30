@@ -3057,10 +3057,35 @@ export default function KhmdhsBatchRefreshWidget({
             }),
           };
 
-          await ipcRenderer.invoke('create-khmdhs-refresh-snapshot', {
+          const snapshotRes = await ipcRenderer.invoke('create-khmdhs-refresh-snapshot', {
             subprojectId: item.id,
             actingUsername: currentUser?.username,
           });
+          if (!snapshotRes?.success) {
+            const snapError = 'Δεν κρατήθηκε αντίγραφο πριν την ανανέωση. Η κάρτα δεν αποθηκεύτηκε.';
+            failed++;
+            detailItems.push({
+              status: 'failed',
+              id: item.id,
+              label: item.label,
+              seedAdam: res.seedAdam,
+              error: snapError,
+              phase: 'save',
+            });
+            await persistItemFindings(item.id, buildKhmdhsRefreshFindings({
+              outcome: KHMDHS_FINDING_OUTCOME.FAILED,
+              runId,
+              at: runStartedAt,
+              by: currentUser?.username,
+              seedAdam: res.seedAdam,
+              error: snapError,
+              actions: [buildKhmdhsFindingAction(KHMDHS_FINDING_ACTION.RETRY_FETCH, {
+                detail: snapError,
+              })],
+            }));
+            addLog('❌', `${item.label} — ${snapError}`);
+            continue;
+          }
           const saveRes = await ipcRenderer.invoke('save-project-data', projectToSave);
           if (saveRes?.success) {
             refreshed++;

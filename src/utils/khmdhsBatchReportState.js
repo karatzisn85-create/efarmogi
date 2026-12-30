@@ -12,6 +12,7 @@ import {
   getActionableRefreshAttentionLines,
   getKhmdhsRefreshFindings,
   getKhmdhsSubprojectAttention,
+  khmdhsPlanAppliedAfterCharacterizationFinding,
   splitRefreshReportLineBuckets,
   KHMDHS_FINDING_ACTION,
 } from './khmdhsRefreshFindings';
@@ -165,13 +166,13 @@ export function batchRunHasOutcome(results) {
  */
 export function isKhmdhsCharacterizationPending(project) {
   if (!project) return false;
-  if (project.khmdhsSymvChainPlan?.items?.length) return false;
   const findings = getKhmdhsRefreshFindings(project);
   const flagged = (findings?.actions || []).some(
     (a) => a.id === KHMDHS_FINDING_ACTION.CHARACTERIZE_SYMV
   );
   if (!flagged) return false;
   if (findings.acknowledgedAt) return false;
+  if (khmdhsPlanAppliedAfterCharacterizationFinding(project)) return false;
   return true;
 }
 
@@ -181,13 +182,15 @@ export function isKhmdhsCharacterizationPending(project) {
  */
 export function isKhmdhsCharacterizationResolved(project) {
   if (!project) return false;
-  if (project.khmdhsSymvChainPlan?.items?.length) return true;
   const findings = getKhmdhsRefreshFindings(project);
-  if (!findings) return false;
-  const flagged = (findings.actions || []).some(
+  const flagged = (findings?.actions || []).some(
     (a) => a.id === KHMDHS_FINDING_ACTION.CHARACTERIZE_SYMV
   );
-  if (flagged) return !!findings.acknowledgedAt;
+  if (flagged) {
+    if (findings.acknowledgedAt) return true;
+    return khmdhsPlanAppliedAfterCharacterizationFinding(project);
+  }
+  if (project.khmdhsSymvChainPlan?.items?.length) return true;
   // Χωρίς CHARACTERIZE στα ευρήματα και χωρίς κατανομή: δεν θεωρείται επιλυμένο
   // από την αναφορά «intervened» (μπορεί να μην πρόλαβαν να φορτωθούν τα ευρήματα).
   return false;
@@ -269,6 +272,11 @@ export function syncBatchReportWithProjects(results, projects = []) {
         return { ...item, status: STATUS.RESOLVED };
       }
       return item;
+    }
+
+    if (item.status === STATUS.RESOLVED && isKhmdhsCharacterizationPending(project)) {
+      changed = true;
+      return { ...item, status: STATUS.INTERVENED };
     }
 
     if (item.status !== STATUS.REFRESHED || item.followUpClearedAt) return item;

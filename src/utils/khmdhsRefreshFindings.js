@@ -23,6 +23,24 @@ export const KHMDHS_FINDING_OUTCOME = {
   FAILED: 'failed',
 };
 
+/**
+ * Η κατανομή κλείνει νέο αίτημα χαρακτηρισμού μόνο αν εφαρμόστηκε μετά από αυτό το εύρημα.
+ * Παλιό σχέδιο από προηγούμενη αλυσίδα δεν μετρά ως απάντηση.
+ */
+export function khmdhsPlanAppliedAfterCharacterizationFinding(project) {
+  if (!project?.khmdhsSymvChainPlan?.items?.length) return false;
+  const findings = project?.[KHMDHS_FINDINGS_FIELD];
+  const findingAt = Date.parse(findings?.at || '');
+  const appliedAt = Date.parse(
+    project.khmdhsSymvPlanAppliedAt
+    || project.khmdhsSymvChainPlan?.updatedAt
+    || project.khmdhsSymvChainPlan?.createdAt
+    || ''
+  );
+  if (!Number.isFinite(findingAt) || !Number.isFinite(appliedAt)) return false;
+  return appliedAt >= findingAt;
+}
+
 /** Ενέργειες που στη μεμονωμένη ροή θα άνοιγαν παράθυρο και στη μαζική απλώς καταγράφονται. */
 export const KHMDHS_FINDING_ACTION = {
   CHARACTERIZE_SYMV: 'characterize_symv',
@@ -371,7 +389,7 @@ export function reconcileKhmdhsFindingsWithProjectState(project, { by = '' } = {
       return getUnresolvedReviewItems(project.khmdhsDataQualityReview, project).length > 0;
     }
     if (action.id === KHMDHS_FINDING_ACTION.CHARACTERIZE_SYMV) {
-      return !project.khmdhsSymvChainPlan?.items?.length;
+      return !khmdhsPlanAppliedAfterCharacterizationFinding(project);
     }
     if (action.id === KHMDHS_FINDING_ACTION.APE_CONFLICT) {
       if (action.suggested && projectApeMatchesSuggested(project, action.suggested)) {

@@ -12,6 +12,8 @@ import {
   KHMDHS_RESOLUTION_SOURCE,
   getUnresolvedReviewItems,
   reviewItemKey,
+  getReviewResolution,
+  getFormValueForReviewItem,
   normalizeReviewFieldValue,
 } from './khmdhsDataQualityReport';
 import { applyUserEditsAfterKhmdhsFetch } from './khmdhsFieldOverrides';
@@ -284,28 +286,30 @@ function resolveSymvPlanContractReviewItems(review, plan, form) {
   (next.items || []).forEach((item) => {
     if (item.fieldId !== 'contractAmount' && item.fieldId !== 'contractDate') return;
 
-    let planItem = null;
-    const itemAdam = normalizeAdam(item.chainAdam);
-    if (itemAdam) {
-      planItem = planByAdam.get(itemAdam);
-    } else if (item.contractIndex != null) {
+    const itemAdam = normalizeAdam(item.contractAdam || item.chainAdam);
+    let planItem = itemAdam ? planByAdam.get(itemAdam) : null;
+    if (!planItem && !itemAdam && item.contractIndex != null) {
       const mappedAdam = adamByContractIndex.get(item.contractIndex);
       if (mappedAdam) planItem = planByAdam.get(mappedAdam);
     }
 
-    const idx = item.contractIndex;
-    const formAmount = idx != null
-      ? String(form?.contracts?.[idx]?.amount || '').trim()
-      : String(form?.contractAmount || '').trim();
-    const formDate = idx != null
-      ? String(form?.contracts?.[idx]?.date || '').slice(0, 10)
-      : String(form?.contractDate || '').slice(0, 10);
+    const formAmount = String(getFormValueForReviewItem(form, item) || '').trim();
+    const formDate = String(
+      getFormValueForReviewItem(form, { ...item, fieldId: 'contractDate' }) || ''
+    ).slice(0, 10);
 
     if (item.fieldId === 'contractAmount') {
-      const amount = String(planItem?.amount || formAmount || '').trim();
+      const existing = getReviewResolution(next, item);
+      if (
+        existing?.value
+        && formAmount
+        && normalizeReviewFieldValue(item, existing.value) === normalizeReviewFieldValue(item, formAmount)
+      ) {
+        return;
+      }
+      // Το ποσό της κάρτας υπερισχύει του παλιού ποσού της κατανομής.
+      const amount = String(formAmount || planItem?.amount || '').trim();
       if (!amount) return;
-      const key = reviewItemKey(item);
-      const existing = next.resolutions?.[key];
       if (
         existing
         && normalizeReviewFieldValue(item, existing.value) === normalizeReviewFieldValue(item, amount)
@@ -320,8 +324,15 @@ function resolveSymvPlanContractReviewItems(review, plan, form) {
       return;
     }
 
-    const date = String(planItem?.date || formDate || '').slice(0, 10);
+    const existingDate = getReviewResolution(next, item);
+    const date = String(formDate || planItem?.date || '').slice(0, 10);
     if (!date) return;
+    if (
+      existingDate?.value
+      && String(existingDate.value).slice(0, 10) === date
+    ) {
+      return;
+    }
     next = resolveReviewItem(next, item, {
       value: date,
       source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
@@ -531,8 +542,17 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
     }
     if (planItem.role === SYMV_CHAIN_ROLE.MAIN || planItem.role === SYMV_CHAIN_ROLE.PARALLEL) {
       if (item.fieldId === 'contractAmount') {
-        const amount = String(planItem.amount || form.contractAmount || '').trim();
-        if (amount) {
+        const formAmount = String(getFormValueForReviewItem(form, item) || '').trim();
+        const amount = String(formAmount || planItem.amount || '').trim();
+        const existing = getReviewResolution(next, item);
+        if (
+          amount
+          && !(
+            existing?.value
+            && formAmount
+            && normalizeReviewFieldValue(item, existing.value) === normalizeReviewFieldValue(item, formAmount)
+          )
+        ) {
           next = resolveReviewItem(next, item, {
             value: amount,
             source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
@@ -541,7 +561,8 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
         }
       }
       if (item.fieldId === 'contractDate') {
-        const date = String(planItem.date || form.contractDate || '').slice(0, 10);
+        const formDate = String(getFormValueForReviewItem(form, item) || '').slice(0, 10);
+        const date = String(formDate || planItem.date || '').slice(0, 10);
         if (date) {
           next = resolveReviewItem(next, item, {
             value: date,
@@ -561,17 +582,17 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
 
     (next.items || []).forEach((item) => {
       if (item.fieldId !== 'contractAmount' && item.fieldId !== 'contractDate') return;
-      const itemAdam = normalizeAdam(item.chainAdam || item.adam);
+      const itemAdam = normalizeAdam(item.contractAdam || item.chainAdam || item.adam);
       if (itemAdam && itemAdam !== mainAdam) return;
-      if (item.contractIndex != null && item.contractIndex > 0) return;
+      if (!itemAdam && item.contractIndex != null && item.contractIndex > 0) return;
 
       if (item.fieldId === 'contractAmount' && mainAmount) {
-        const resolveVal = String(form.contractAmount || '').trim() || mainAmount;
-        const key = reviewItemKey(item);
-        const existing = next.resolutions?.[key];
+        const formAmount = String(getFormValueForReviewItem(form, item) || '').trim();
+        const resolveVal = formAmount || mainAmount;
+        const existing = getReviewResolution(next, item);
         if (
           !existing
-          || String(existing.value || '').trim() !== resolveVal
+          || normalizeReviewFieldValue(item, existing.value) !== normalizeReviewFieldValue(item, resolveVal)
         ) {
           next = resolveReviewItem(next, item, {
             value: resolveVal,
@@ -581,7 +602,8 @@ export function mergeSymvChainPlanIntoDataQualityReview(review, plan, form) {
         }
       }
       if (item.fieldId === 'contractDate' && mainDate) {
-        const resolveVal = String(form.contractDate || '').slice(0, 10) || mainDate;
+        const formDate = String(getFormValueForReviewItem(form, item) || '').slice(0, 10);
+        const resolveVal = formDate || mainDate;
         next = resolveReviewItem(next, item, {
           value: resolveVal,
           source: KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,

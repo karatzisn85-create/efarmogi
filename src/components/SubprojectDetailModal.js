@@ -1654,10 +1654,14 @@ function SubprojectDetailModal({
     }
     setRefreshLoading(true);
     try {
-      await ipcRenderer.invoke('create-khmdhs-refresh-snapshot', {
+      const snapshotRes = await ipcRenderer.invoke('create-khmdhs-refresh-snapshot', {
         subprojectId: refreshDialog.mergedProject.subprojectId,
         actingUsername: requestingUsername,
       });
+      if (!snapshotRes?.success) {
+        showToast('Δεν κρατήθηκε αντίγραφο πριν την ανανέωση. Η αποθήκευση δεν έγινε.', 'error');
+        return;
+      }
       const saveRes = await ipcRenderer.invoke('save-project-data', refreshDialog.mergedProject);
       if (!saveRes?.success) {
         showToast(saveRes?.error || 'Αποτυχία αποθήκευσης.', 'error');

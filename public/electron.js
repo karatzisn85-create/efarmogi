@@ -4820,7 +4820,7 @@ ipcMain.handle('batch-khmdhs-refresh-eligible', async (_event, { actingUsername 
             const sid = project.subprojectId;
             if (!sid) continue;
             const seedInfo = refreshSeed.getKhmdhsRefreshSeedAdam(project);
-            const lockStatus = isEntityLocked('projects', sid);
+            const lockStatus = getKhmdhsSubprojectBusyStatus(sid, username);
             const row = khmdhsRefreshCore.classifyForBatchRefresh(project, {
               locked: !!lockStatus.locked,
               seedAdam: seedInfo.adam,

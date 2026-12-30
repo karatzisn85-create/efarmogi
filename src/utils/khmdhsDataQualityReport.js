@@ -38,14 +38,186 @@ export const KHMDHS_RESOLUTION_SOURCE = {
   USER_CONFIRMED: 'user_confirmed',
 };
 
+const CONTRACT_AMOUNT_FIELDS = new Set(['contractAmount', 'contractDate', 'contractEndDate']);
+
 export function reviewItemKey(item) {
   if (!item?.fieldId) return '';
   if (item.chainAdam) return `${item.fieldId}::${normalizeAdamForLookup(item.chainAdam)}`;
   if (item.supplementaryIndex != null) {
     return `${item.fieldId}::supp::${item.supplementaryIndex}`;
   }
+  const contractAdam = CONTRACT_AMOUNT_FIELDS.has(item.fieldId)
+    ? reviewItemContractAdam(item)
+    : '';
+  if (contractAdam) {
+    return `${item.fieldId}::${contractAdam}`;
+  }
   const idx = item.contractIndex != null ? String(item.contractIndex) : 'shared';
   return `${item.fieldId}::${idx}`;
+}
+
+/** Παλιό κλειδί με αριθμό γραμμής — μόνο για ανάγνωση ήδη αποθηκευμένων επιβεβαιώσεων. */
+export function legacyReviewItemKey(item) {
+  if (!item?.fieldId || item.chainAdam || item.supplementaryIndex != null) return '';
+  if (!reviewItemContractAdam(item) || !CONTRACT_AMOUNT_FIELDS.has(item.fieldId)) return '';
+  if (item.contractIndex == null) return '';
+  return `${item.fieldId}::${item.contractIndex}`;
+}
+
+export function getReviewResolution(review, item) {
+  if (!review || !item) return null;
+  const key = reviewItemKey(item);
+  if (key && review.resolutions?.[key]) return review.resolutions[key];
+  const legacy = legacyReviewItemKey(item);
+  if (legacy && review.resolutions?.[legacy]) return review.resolutions[legacy];
+  if (CONTRACT_AMOUNT_FIELDS.has(item.fieldId) && reviewItemContractAdam(item)) {
+    if (item.contractIndex == null) {
+      const shared = `${item.fieldId}::shared`;
+      if (review.resolutions?.[shared]) return review.resolutions[shared];
+      const first = `${item.fieldId}::0`;
+      if (review.resolutions?.[first]) return review.resolutions[first];
+    }
+  }
+  return null;
+}
+
+/**
+ * Μεταφέρει επιβεβαιώσεις ποσού από τον αριθμό γραμμής στον κωδικό της σύμβασης.
+ * Αν η αποθηκευμένη τιμή ανήκει σε άλλη γραμμή, δεν τη δένει με αυτή τη σύμβαση.
+ */
+export function alignReviewResolutionsToContractAdams(review, formData = null) {
+  if (!review?.items?.length || !formData) return review;
+  const resolutions = { ...(review.resolutions || {}) };
+  const acknowledged = new Set(review.acknowledgedFieldIds || []);
+  let changed = false;
+
+  const ownersByLegacyValue = (item, previous) => {
+    const matches = (review.items || []).filter((other) => {
+      if (other.fieldId !== item.fieldId) return false;
+      if (!normalizeAdamForLookup(other.contractAdam)) return false;
+      const formVal = getFormValueForReviewItem(formData, other);
+      if (!String(formVal || '').trim()) return false;
+      return normalizeReviewFieldValue(other, previous.value) === normalizeReviewFieldValue(other, formVal);
+    });
+    return matches;
+  };
+
+  (review.items || []).forEach((item) => {
+    const key = reviewItemKey(item);
+    const legacy = legacyReviewItemKey(item);
+    if (!key || !legacy || key === legacy) return;
+
+    const previous = resolutions[legacy] || null;
+    if (!resolutions[key] && previous) {
+      const formVal = getFormValueForReviewItem(formData, item);
+      const previousMatchesForm = !String(formVal || '').trim()
+        || normalizeReviewFieldValue(item, previous.value) === normalizeReviewFieldValue(item, formVal);
+      if (previousMatchesForm) {
+        resolutions[key] = previous;
+        changed = true;
+      } else {
+        const owners = ownersByLegacyValue(item, previous);
+        if (owners.length === 1) {
+          const ownerKey = reviewItemKey(owners[0]);
+          if (ownerKey && !resolutions[ownerKey]) {
+            resolutions[ownerKey] = previous;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (acknowledged.has(legacy)) {
+      acknowledged.add(key);
+      acknowledged.delete(legacy);
+      changed = true;
+    }
+  });
+
+  (review.items || []).forEach((item) => {
+    const legacy = legacyReviewItemKey(item);
+    if (legacy && resolutions[legacy]) {
+      delete resolutions[legacy];
+      changed = true;
+    }
+  });
+
+  if (!changed) return review;
+  return {
+    ...review,
+    resolutions,
+    acknowledgedFieldIds: [...acknowledged],
+  };
+}
+
+/**
+ * Η ανανέωση έγραφε την επιβεβαίωση με τον αριθμό γραμμής της κάρτας.
+ * Αν η τιμή δεν είναι το ποσό αυτής της σύμβασης, επαναφέρουμε το ποσό που έχει ήδη η κάρτα.
+ */
+function restoreContractResolutionsRewrittenByRowOrder(review, formData) {
+  if (!review?.items?.length || !formData) return review;
+  let next = review;
+  (review.items || []).forEach((item) => {
+    if (!CONTRACT_AMOUNT_FIELDS.has(item.fieldId) || !reviewItemContractAdam(item)) return;
+    const formVal = String(getFormValueForReviewItem(formData, item) || '').trim();
+    if (!formVal) return;
+    const resolution = getReviewResolution(next, item);
+    if (!resolution?.value) return;
+    if (normalizeReviewFieldValue(item, resolution.value) === normalizeReviewFieldValue(item, formVal)) return;
+    const rewrittenByPlan = /κατανομή SYMV/i.test(String(resolution.note || ''));
+    if (!rewrittenByPlan) return;
+    next = resolveReviewItem(next, item, {
+      value: formVal,
+      source: resolution.source || KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+      note: resolution.note || '',
+      meta: resolution.meta || null,
+    });
+  });
+  return next;
+}
+
+/**
+ * Μετά από εφαρμοσμένη κατανομή, το ποσό που έχει ήδη η κάρτα για κύρια ή παράλληλη
+ * σύμβαση δεν ξαναζητιέται επειδή η παλιά αναφορά έδενε όλες τις γραμμές στο ίδιο κλειδί.
+ */
+function restoreAppliedPlanContractAmounts(review, formData) {
+  if (!review?.items?.length || !formData) return review;
+  if (!String(formData.khmdhsSymvPlanAppliedAt || '').trim()) return review;
+  let next = review;
+  (review.items || []).forEach((item) => {
+    if (item.fieldId !== 'contractAmount' && item.fieldId !== 'contractDate') return;
+    const adam = reviewItemContractAdam(item);
+    if (!adam) return;
+    const role = planRoleForContractAdam(formData, adam);
+    if (role && role !== 'main' && role !== 'parallel') return;
+    const onCard = (formData.contracts || []).some(
+      (row) => normalizeAdamForLookup(row?.khmdhsAdam) === adam
+    ) || normalizeAdamForLookup(formData.khmdhsAdam) === adam;
+    if (!onCard) return;
+    const formVal = String(getFormValueForReviewItem(formData, item) || '').trim();
+    if (!formVal) return;
+    const existing = getReviewResolution(next, item);
+    const conflict = getResolutionConflict(next, item);
+    const suggestionBelongsElsewhere = !!(conflict && (next.items || []).some((other) => (
+      other !== item
+      && other.fieldId === item.fieldId
+      && normalizeReviewFieldValue(other, parseReviewDisplayValue(other))
+        === normalizeReviewFieldValue(other, conflict.previousSuggestion)
+    )));
+    if (
+      existing?.value
+      && normalizeReviewFieldValue(item, existing.value) === normalizeReviewFieldValue(item, formVal)
+      && (!conflict || !suggestionBelongsElsewhere)
+    ) {
+      return;
+    }
+    next = resolveReviewItem(next, item, {
+      value: formVal,
+      source: existing?.source || KHMDHS_RESOLUTION_SOURCE.USER_CONFIRMED,
+      note: existing?.note || 'Ορίστηκε στη κατανομή SYMV',
+      meta: existing?.meta || null,
+    });
+  });
+  return next;
 }
 
 /** Σταθερό κλειδί επίλυσης χαρακτηρισμού πράξης — πάντα κανονικοποιημένο ΑΔΑΜ */
@@ -71,7 +243,7 @@ export function findSupplementaryRowIndex(formData, adam) {
 }
 
 function contractRowIndexForReviewItem(formData, item) {
-  const adam = normalizeAdamForLookup(item?.contractAdam || '');
+  const adam = reviewItemContractAdam(item);
   if (adam) {
     const idx = (formData?.contracts || []).findIndex(
       (c) => normalizeAdamForLookup(c?.khmdhsAdam) === adam
@@ -85,7 +257,32 @@ function contractRowIndexForReviewItem(formData, item) {
 }
 
 function reviewItemContractAdam(item) {
-  return normalizeAdamForLookup(item?.contractAdam || '');
+  const direct = normalizeAdamForLookup(item?.contractAdam || '');
+  if (direct) return direct;
+  const hit = (item?.references || []).find((ref) => /κωδικός σύμβασης/i.test(String(ref?.label || '')));
+  return normalizeAdamForLookup(hit?.value || '');
+}
+
+/** Παλιές αναφορές κράτησαν τον κωδικό μόνο στις αναφορές και έβαζαν όλες τις γραμμές στο 0. */
+function backfillReviewContractAdams(review, formData) {
+  if (!review?.items?.length) return review;
+  let changed = false;
+  const items = review.items.map((item) => {
+    if (!CONTRACT_AMOUNT_FIELDS.has(item?.fieldId) || item.chainAdam) return item;
+    if (normalizeAdamForLookup(item.contractAdam)) return item;
+    const adam = reviewItemContractAdam(item);
+    if (!adam) return item;
+    changed = true;
+    const rowIndex = (formData?.contracts || []).findIndex(
+      (row) => normalizeAdamForLookup(row?.khmdhsAdam) === adam
+    );
+    return {
+      ...item,
+      contractAdam: adam,
+      contractIndex: rowIndex >= 0 ? rowIndex : item.contractIndex,
+    };
+  });
+  return changed ? { ...review, items } : review;
 }
 
 /** Σε «Μια Σύμβαση» το κοινό πεδίο ανήκει μόνο στη σύμβαση της κάρτας. */
@@ -272,7 +469,13 @@ function filterReviewItemsByExcludedAdams(items, excludedAdams) {
 /** Κρατά μόνο επιλύσεις που αντιστοιχούν σε υπάρχοντα review items */
 export function pruneResolutionsToItems(review) {
   if (!review) return review;
-  const itemKeys = new Set((review.items || []).map(reviewItemKey));
+  const itemKeys = new Set();
+  (review.items || []).forEach((item) => {
+    const key = reviewItemKey(item);
+    const legacy = legacyReviewItemKey(item);
+    if (key) itemKeys.add(key);
+    if (legacy) itemKeys.add(legacy);
+  });
   const resolutions = {};
   Object.entries(review.resolutions || {}).forEach(([key, val]) => {
     if (itemKeys.has(key)) resolutions[key] = val;
@@ -327,8 +530,17 @@ export function mergeKhmdhsReviewAfterFetch(existing, incoming, form, {
   const filteredIncoming = incomingItems.length
     ? { ...incoming, items: incomingItems }
     : incoming;
+  // Η νέα αναφορά κρατά τον κωδικό σύμβασης στις αναφορές. Αν δεν περάσει
+  // στο πεδίο πριν τη συγχώνευση, η επιβεβαίωση μένει σε άλλο κλειδί και χάνεται.
+  const existingReady = existing ? backfillReviewContractAdams(existing, form) : existing;
+  const incomingReady = filteredIncoming?.items
+    ? {
+      ...filteredIncoming,
+      items: backfillReviewContractAdams({ items: filteredIncoming.items }, form).items,
+    }
+    : filteredIncoming;
 
-  let merged = mergeDataQualityReviews(existing, filteredIncoming, {
+  let merged = mergeDataQualityReviews(existingReady, incomingReady, {
     contractIndex,
     singleContractRefresh,
   });
@@ -356,41 +568,50 @@ function dedupeChainKindReviewItems(items) {
  */
 function resolutionForMergedItem(base, item) {
   if (!item?.fieldId) return null;
-  const adam = normalizeAdamForLookup(item.contractAdam);
+  const adam = reviewItemContractAdam(item);
   if (adam) {
     const previous = (base.items || []).find((old) => (
       old.fieldId === item.fieldId
-      && normalizeAdamForLookup(old.contractAdam) === adam
+      && reviewItemContractAdam(old) === adam
     ));
     if (previous) {
-      const carried = base.resolutions?.[reviewItemKey(previous)];
+      const carried = getReviewResolution(base, previous);
       if (carried) return carried;
     }
-    const indexKey = reviewItemKey(item);
+    const indexKey = legacyReviewItemKey(item) || reviewItemKey(item);
     const indexOwner = (base.items || []).find((old) => (
-      old.fieldId === item.fieldId && reviewItemKey(old) === indexKey
+      old.fieldId === item.fieldId
+      && (legacyReviewItemKey(old) === indexKey || reviewItemKey(old) === indexKey)
     ));
-    const ownerAdam = normalizeAdamForLookup(indexOwner?.contractAdam);
+    const ownerAdam = reviewItemContractAdam(indexOwner);
     if (ownerAdam && ownerAdam !== adam) return null;
   }
-  return base.resolutions?.[reviewItemKey(item)] || null;
+  return getReviewResolution(base, item);
 }
 
 export function mergeDataQualityReviews(existing, incoming, {
   contractIndex = null,
   singleContractRefresh = false,
 } = {}) {
-  const base = existing && typeof existing === 'object'
+  const existingWithAdams = existing && typeof existing === 'object'
+    ? backfillReviewContractAdams(existing, null)
+    : existing;
+  const alignedExisting = existingWithAdams && typeof existingWithAdams === 'object'
+    ? alignReviewResolutionsToContractAdams(existingWithAdams)
+    : existingWithAdams;
+  const base = alignedExisting && typeof alignedExisting === 'object'
     ? {
-      ...existing,
-      items: [...(existing.items || [])],
-      resolutions: { ...(existing.resolutions || {}) },
-      resolutionHistory: [...(existing.resolutionHistory || [])],
-      acknowledgedFieldIds: [...(existing.acknowledgedFieldIds || [])],
+      ...alignedExisting,
+      items: [...(alignedExisting.items || [])],
+      resolutions: { ...(alignedExisting.resolutions || {}) },
+      resolutionHistory: [...(alignedExisting.resolutionHistory || [])],
+      acknowledgedFieldIds: [...(alignedExisting.acknowledgedFieldIds || [])],
     }
     : emptyReviewBase();
 
-  const incomingItems = Array.isArray(incoming?.items) ? incoming.items : [];
+  const incomingItems = Array.isArray(incoming?.items)
+    ? backfillReviewContractAdams({ items: incoming.items }, null).items
+    : [];
   if (!incomingItems.length) return base;
 
   const tagged = incomingItems.map((item) => {
@@ -406,7 +627,7 @@ export function mergeDataQualityReviews(existing, incoming, {
       // Η παράλληλη σύμβαση έχει ήδη δικό της δείκτη και ΑΔΑΜ.
       // Αν μπει παντού ο δείκτης της ανάκτησης, δύο συμβάσεις μοιράζονται
       // την ίδια επίλυση και το ποσό της μίας σβήνει το ποσό της άλλης.
-      if (item.contractIndex != null || item.contractAdam) return item;
+      if (item.contractIndex != null || reviewItemContractAdam(item)) return item;
       return { ...item, contractIndex };
     }
     return item;
@@ -539,6 +760,10 @@ export function refreshAmountDependentReviewItems(review, formData) {
 
 export function reconcileReviewState(review, formData) {
   if (!review) return review;
+  review = backfillReviewContractAdams(review, formData);
+  review = restoreContractResolutionsRewrittenByRowOrder(review, formData);
+  review = restoreAppliedPlanContractAmounts(review, formData);
+  review = alignReviewResolutionsToContractAdams(review, formData);
   let syncedForm = syncFormFromSupplementaryResolutions(formData, review);
   let synced = syncSupplementaryResolutionsToFormValues(review, syncedForm);
   const refreshed = refreshAmountDependentReviewItems(synced, syncedForm);
@@ -639,7 +864,7 @@ export function isReviewItemResolved(review, formData, item) {
   if (item.status === KHMDHS_REVIEW_STATUS.COMPLETE) return true;
 
   const key = reviewItemKey(item);
-  const resolution = review?.resolutions?.[key];
+  const resolution = getReviewResolution(review, item);
 
   if (item.fieldId === 'chainKindReview') {
     return !!resolution;
@@ -756,10 +981,22 @@ export function getFormValueForReviewItem(formData, item) {
 
 export function getUnresolvedReviewItems(review, formData) {
   if (!review?.items?.length) return [];
-  return review.items.filter((item) => {
-    if (isSupplementaryFieldDeferred(review, item, formData)) return false;
-    if (isNonContractAmountDeferred(review, item, formData)) return false;
-    return !isReviewItemResolved(review, formData, item);
+  const aligned = formData
+    ? alignReviewResolutionsToContractAdams(
+      restoreAppliedPlanContractAmounts(
+        restoreContractResolutionsRewrittenByRowOrder(
+          backfillReviewContractAdams(review, formData),
+          formData
+        ),
+        formData
+      ),
+      formData
+    )
+    : review;
+  return aligned.items.filter((item) => {
+    if (isSupplementaryFieldDeferred(aligned, item, formData)) return false;
+    if (isNonContractAmountDeferred(aligned, item, formData)) return false;
+    return !isReviewItemResolved(aligned, formData, item);
   });
 }
 
@@ -775,7 +1012,7 @@ export function getUserResolvedReviewItems(review, formData) {
 
     if (item.status === KHMDHS_REVIEW_STATUS.COMPLETE && !userClassifiedPayments) return false;
     if (!isReviewItemResolved(review, formData, item)) return false;
-    if (review.resolutions?.[key]) return true;
+    if (getReviewResolution(review, item)) return true;
     return userClassifiedPayments;
   });
 }
@@ -785,8 +1022,7 @@ export function getKhmdhsCompleteReviewItems(review) {
 }
 
 export function getResolutionConflict(review, item) {
-  const key = reviewItemKey(item);
-  const res = review?.resolutions?.[key];
+  const res = getReviewResolution(review, item);
   if (!res?.khmdhsSuggestedValue) return null;
   const newSuggested = parseReviewDisplayValue(item);
   if (!newSuggested) return null;
@@ -835,8 +1071,10 @@ function metaWithoutCharacterizationAlign(meta) {
 export function resolveReviewItem(review, item, { value = '', source, resolvedBy = '', note = '', meta = null } = {}) {
   if (!review || !item) return review;
   const key = reviewItemKey(item);
-  const prev = review.resolutions?.[key];
+  const prev = getReviewResolution(review, item);
   const resolutions = { ...(review.resolutions || {}) };
+  const legacy = legacyReviewItemKey(item);
+  if (legacy && legacy !== key) delete resolutions[legacy];
   resolutions[key] = {
     value: value != null ? String(value) : '',
     source: source || KHMDHS_RESOLUTION_SOURCE.USER_MANUAL,
@@ -1063,8 +1301,7 @@ export function buildReviewItemCollapsedView(item, { review = null } = {}) {
   });
 
   if (review && item) {
-    const key = reviewItemKey(item);
-    const resolution = review.resolutions?.[key];
+    const resolution = getReviewResolution(review, item);
     if (resolution) {
       if (resolution.resolvedBy) {
         pushLine(`Από: ${resolution.resolvedBy}`);
@@ -1411,7 +1648,7 @@ function findReviewItemForContractField(review, form, fieldId, contractIndex) {
       const byAdam = items.find((item) => (
         item.fieldId === fieldId
         && !item.chainAdam
-        && normalizeAdamForLookup(item.contractAdam) === adam
+        && reviewItemContractAdam(item) === adam
       ));
       if (byAdam) return byAdam;
     }
@@ -1438,7 +1675,7 @@ export function isKhmdhsContractFieldUserProtected(form, review, fieldId, contra
 
   const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
   if (!item) return false;
-  const resolution = review?.resolutions?.[reviewItemKey(item)];
+  const resolution = getReviewResolution(review, item);
   if (!resolution?.value || !String(resolution.value).trim()) return false;
   // Και η αποδοχή της πρότασης είναι απόφαση του υπαλλήλου.
   // Αν την αφήναμε απροστάτευτη, η επόμενη ανάκτηση ξαναέγραφε ή άδειαζε
@@ -1450,7 +1687,7 @@ export function isKhmdhsContractFieldUserProtected(form, review, fieldId, contra
 export function userResolvedContractFieldValue(form, review, fieldId, contractIndex = null) {
   const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
   if (!item) return '';
-  const value = review?.resolutions?.[reviewItemKey(item)]?.value;
+  const value = getReviewResolution(review, item)?.value;
   return value != null ? String(value).trim() : '';
 }
 
@@ -1474,7 +1711,7 @@ export function isKhmdhsContractFieldManuallyDivergent(form, review, fieldId, co
 
   const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
   if (!item) return false;
-  const resolution = review?.resolutions?.[reviewItemKey(item)];
+  const resolution = getReviewResolution(review, item);
   if (!resolution?.value || !String(resolution.value).trim()) return false;
   // Η τιμή άλλαξε από ορθή επανάληψη ή παράταση, όχι από πληκτρολόγηση.
   // Η αναίρεση του χαρακτηρισμού πρέπει να μπορεί να την ξαναϋπολογίσει.
@@ -1494,7 +1731,7 @@ export function alignResolutionToAppliedContractValue(review, form, fieldId, con
   const item = findReviewItemForContractField(review, form, fieldId, contractIndex);
   if (!item) return review;
   const key = reviewItemKey(item);
-  const existing = review.resolutions?.[key];
+  const existing = getReviewResolution(review, item);
   if (!existing?.value) return review;
 
   const applied = appliedValue == null ? '' : String(appliedValue).trim();
@@ -1528,6 +1765,8 @@ export function alignResolutionToAppliedContractValue(review, form, fieldId, con
       },
     },
   };
+  const legacy = legacyReviewItemKey(item);
+  if (legacy && legacy !== key) delete resolutions[legacy];
   review.resolutions = resolutions;
   return { ...review, resolutions };
 }

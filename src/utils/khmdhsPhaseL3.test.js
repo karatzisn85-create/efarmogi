@@ -147,8 +147,8 @@ describe('khmdhs phase L3 review persistence on re-fetch', () => {
     const amounts = merged.items.filter((i) => i.fieldId === 'contractAmount');
     expect(amounts.map((i) => i.contractIndex)).toEqual([0, 1]);
     expect(amounts.map((i) => i.contractAdam)).toEqual(['24SYMV000000001', '24SYMV000000002']);
-    expect(merged.resolutions['contractAmount::0']?.value).toBe('10.000,00');
-    expect(merged.resolutions['contractAmount::1']?.value).toBe('20.000,00');
+    expect(merged.resolutions['contractAmount::24SYMV000000001']?.value).toBe('10.000,00');
+    expect(merged.resolutions['contractAmount::24SYMV000000002']?.value).toBe('20.000,00');
   });
 
   test('excluded ADAM not reintroduced in review items', () => {
